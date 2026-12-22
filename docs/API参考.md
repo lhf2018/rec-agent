@@ -241,6 +241,33 @@ GET/PUT `/v1/users/{user_id}/delivery-preferences`，query tenant_id 默认 t_de
 GET 返回 preferences、personalization_enabled、global_cap、scope、utc_offset_minutes。PUT 还返回 ok、reason、memory_id。PUT 会填充省略字段的模型默认值；不要把它当作局部 PATCH。自然语言时机表达才采用增量合并。
 规则不能放宽全局授权、类目或免打扰，且不会创建后台调度。主动系统信号没有到来时，不会自动在 11 点发起请求。
 
+<a id="timing-decision"></a>
+
+### 时机约定与推荐入口的关系
+
+下图概括用户主动与系统主动两条路径；同一阶段内的精确检查顺序以 Policy 为准。
+
+```mermaid
+flowchart TD
+    E[推荐请求] --> USER{内部 user_initiated 标志?}
+    USER -->|是| ACTIVE[用户主动请求路径]
+    USER -->|否| SYSTEM[系统主动触达路径]
+    SYSTEM --> AUTH{授权、类目与个人时机都允许?}
+    AUTH -->|否| STOP[不主动推荐，记录原因]
+    AUTH -->|是| GLOBAL{全局免打扰、频次、冷却允许?}
+    GLOBAL -->|否| STOP
+    GLOBAL -->|是| OPP[机会判断与场景抑制]
+    OPP -->|不值得或重复| STOP
+    OPP -->|继续| HARD[引擎候选与全部硬约束]
+    ACTIVE --> CATEGORY{类目开关允许?}
+    CATEGORY -->|否| STOP
+    CATEGORY -->|是| HARD
+    HARD --> GUARD[路由、生成、Guard 与交付]
+    GUARD --> OUT[可交付结果或明确的空/拒绝结果]
+```
+
+preferred_hours 是额外允许范围，不会覆盖 quiet_hours 或全局免打扰；图中也没有“时间到自动唤醒”的调度节点，因为当前未实现后台定时提醒。
+
 ## 9. 运行、存活与页面配置
 
 GET `/v1/runs/{run_id}?user_id=...&tenant_id=t_demo`：返回 run 与 events，归属不符或不存在为 404。run 有 task_type、state、goal、phase_data、pending、deadline_at、updated_at 及身份关联。

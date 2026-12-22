@@ -6,6 +6,12 @@
 
 仓库：[lhf2018/rec-agent](https://github.com/lhf2018/rec-agent)。
 
+## 一图了解
+
+![个人推荐 Agent 的入口、受控执行、校验交付与 SQLite 状态](./docs/images/personal-agent-overview.svg)
+
+模型提出下一步，运行时决定工具许可、记忆写入与交付；详见 [图解导览](./docs/图解导览.md)。
+
 ## 能做什么
 
 | 能力 | 当前行为 |
