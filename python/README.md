@@ -1,199 +1,167 @@
-﻿# rec-agent · Python
+# rec-agent · Python
 
-场景触发的**主动推荐 Agent** MVP（Python / FastAPI）。用户不搜索、不对话时，系统根据场景与用户状态判断是否值得推荐；由推荐引擎产出封闭候选，再按路由走规则 / 一次模型决策 / ReAct；经独立校验与交付治理后站内展示，并支持反馈闭环。
+当前 Python 实现覆盖主动场景推荐、多轮会话、个人记忆、主动时机个性化与 SSE 页面。默认 Mock 无需 API Key；真实模式沿用 OpenAI 兼容客户端。运行时由仓库实现，Java 尚未同步本轮能力。
 
-设计文档见仓库根目录 [`docs/技术方案.md`](../docs/技术方案.md)。
+阅读总入口：[文档导航](../docs/README.md)。本文负责安装、演示与日常操作，完整字段见 [API 参考](../docs/API参考.md)，实现细节见 [开发与架构](../docs/开发与架构.md)。
 
-## 它解决什么问题
+## 1. 环境与安装
 
-| 决策 | 问题 | 谁负责 |
-| --- | --- | --- |
-| 主动决策 | 现在能不能推、值不值得推？ | 资格 Eligibility + 机会 Opportunity |
-| 推荐决策 | 推哪些商家/商品、理由是什么？ | 引擎 + RULE / DIRECT / REACT |
-| 交付决策 | 算出来的结果能不能给用户看？ | Guard + 交付治理 |
+- Python 3.10+，FastAPI、Pydantic、uvicorn 等版本见 [pyproject.toml](./pyproject.toml)。
+- SQLite 随 Python 提供，不需要额外数据库服务。
+- Node 18+ 可选，仅用于前端流解析测试；无需 npm install 或前端构建。
+- 以下命令均从 `python/` 目录运行。不要混用不同环境的 python 与 pytest。
 
-推荐形态：以**商家**为主，每家关联 **1–3** 个商品。第一版使用本地种子数据 + **Mock LLM**（无需 API Key）。
-
-## 目录
-
-```text
-rec_agent/          # 核心代码
-  policy.py          # 资格 / 机会 / 路由 / 交付
-  snapshot.py        # 只读用户快照
-  engine.py          # 召回 · 硬过滤 · 排序
-  feedback.py        # 负向反馈（不经 Agent）
-  runtime/           # loop · guard · registry · trace · budget
-  api.py             # FastAPI
-  service.py         # 任务编排
-fixtures/            # 商家与用户种子
-tests/               # 单测
-eval/                # 离线评测（含规则重排基线）
-web/                 # 本地演示页
-```
-
-## 环境要求
-
-- Python ≥ 3.10
-- Windows / macOS / Linux
-
-## 快速开始
-
-在本目录（`python/`）下：
-
-```bash
-python -m venv .venv
-# Windows
-.\.venv\Scripts\activate
-# macOS / Linux
-# source .venv/bin/activate
-
-pip install -e ".[dev]"
-cp .env.example .env   # 可选；默认已是 mock
-```
-
-### 测试与评测
-
-```bash
-pytest -q
-python eval/runner.py
-```
-
-### 启动服务
-
-```bash
-uvicorn rec_agent.api:app --reload --port 8000
-```
-
-浏览器打开 <http://127.0.0.1:8000/>  
-API 文档：<http://127.0.0.1:8000/docs>
-
-## 演示用户（fixtures）
-
-| user_id | 说明 |
-| --- | --- |
-| `u_noodle_regular` | 面食老客 |
-| `u_dietary` | 忌口「辣」+ 拉黑店 |
-| `u_newcomer` | 新客（偏场景/热门） |
-| `u_budget` | 低客单价 |
-| `u_conflict` | 长期汉堡 vs 短期面食 → 易走 REACT |
-| `u_opt_out` | 关闭个性化 → `skipped` |
-
-## 主要接口
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| POST | `/v1/recommendation-tasks` | 创建推荐任务（幂等） |
-| GET | `/v1/recommendation-tasks/{id}` | 查询结果 |
-| GET | `/v1/recommendation-tasks/{id}/trace` | 结构化步骤 |
-| POST | `/v1/recommendations/{id}/feedback` | 曝光 / 点击 / 不感兴趣 |
-| GET | `/health` | 健康检查 |
-
-## 配置
-
-见 `.env.example`。环境变量前缀 `REC_AGENT_`。
-
-## 真实 LLM（可选）
-
-默认 `REC_AGENT_USE_MOCK_LLM=true`。**密钥不要放进仓库**，放在盘符外置文件：
-
-| 文件 | 内容 |
-| --- | --- |
-| `G:\code\api-key.txt` | 一行 API Key，由程序读取，不复制到仓库 |
-| `G:\llm.config.txt` | `base_url=https://api.deepseek.com/v1` · `model=deepseek-chat` |
-
-```bash
-# 外置文件冒烟（不把 key 写入本仓库）
-python eval/smoke_llm.py --real
-
-# 或环境变量
-REC_AGENT_USE_MOCK_LLM=false
-REC_AGENT_LLM_API_KEY_FILE=G:\code\api-key.txt
-REC_AGENT_LLM_CONFIG_FILE=G:\llm.config.txt
-```
-
-独立真实模式启动入口（默认 Mock 的原启动方式保留）：
+Windows PowerShell：
 
 ```powershell
-G:\software\anaconda\python.exe -m rec_agent.live --key-file G:\code\api-key.txt
+py -3.10 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m uvicorn rec_agent.api:app --host 127.0.0.1 --port 8000
 ```
 
-程序读取该文件和现有外置 `G:\llm.config.txt`，不输出 Key；文件修改后重启生效。供应商地址和模型必须与 Key 匹配，可通过 `--base-url`、`--model` 或 `--config-file` 指定，不根据 Key 猜测供应商。默认只监听 `127.0.0.1:8000`。
-
-未配置 key/base 时 Agent 会降级为 `llm_not_configured`；官方 OpenAI 401 时为 `llm_invalid_api_key` → 引擎基线。
-
-无 Key 也可冒烟协议路径（本地 FakeOpenAI）：`python eval/smoke_llm.py`
-
-## 里程碑（MVP）
-
-- [x] 引擎硬过滤 + 资格 / 机会 / 路由
-- [x] DIRECT / REACT（mock）+ Guard + Store 动态状态
-- [x] deadline 预算 + 统一评测（含规则重排）
-- [x] 真实 Tool-Calling LLM（保留 mock）+ submit 协议 / 仲裁
-- [x] 曝光 / 商品工具进决策；机会事件埋点；Trace 时间线
-- [ ] 线上小流量实验（有真实行为后再做；清单见 `eval/human_review_checklist.md`）
-
-
-## Personal Agent 第一阶段
-
-新增能力仅在 Python 实现，Java 尚未同步。设计、状态转移、权限与边界见 [第一阶段设计](../docs/personal-agent-第一阶段.md)。默认 Mock 无需 API Key。
-
-完整阅读入口：[文档导航](../docs/README.md) · [使用与接口](../docs/personal-agent-使用与接口.md) · [运行与排查](../docs/personal-agent-运行与排查.md) · [后续路线建议](../docs/personal-agent-后续路线.md)。
-
-| 方法 | 新接口 | 说明 |
-| --- | --- | --- |
-| POST | `/v1/sessions/{session_id}/messages` | 消息、多轮需求、纠正、换批、解释、澄清恢复 |
-| GET | `/v1/users/{user_id}/memories` | 查询本人有效记忆；支持 tenant_id / memory_type / keyword / status |
-| PATCH | `/v1/users/{user_id}/memories/{memory_id}` | 修改 content / expires_at，保留被替代记录 |
-| DELETE | `/v1/users/{user_id}/memories/{memory_id}` | 标记 deleted，后续默认检索排除 |
-| GET | `/v1/runs/{run_id}?user_id=...&tenant_id=t_demo` | 当前状态、阶段数据、问题与事件 Trace |
-
-演示：启动 uvicorn 后，在 `/docs` 调用消息接口（session_id 任取稳定值）：
-
-```json
-{"tenant_id":"t_demo","user_id":"u_noodle_regular","message":"以后别推辣的","message_id":"demo-correction"}
-```
-
-再 GET `/v1/users/u_noodle_regular/memories` 查看返回的 memory_id。下一条消息提供位置：
-
-```json
-{
-  "tenant_id":"t_demo", "user_id":"u_noodle_regular",
-  "message":"今天想吃清淡的", "message_id":"demo-recommendation",
-  "scene": {
-    "scene_id":"demo", "trigger":"refresh", "occurred_at":"2026-12-22T12:00:00Z",
-    "location":{"lng":121.47,"lat":31.23}, "radius_m":3000
-  }
-}
-```
-
-同一 session 继续发「为什么推荐这家」「换一批」；解释含原推荐证据与有效 memory_id，运行事件可对应查看。DELETE 对应 memory_id 后，该条记忆不再进入新上下文；种子硬约束与未过期负反馈独立生效。
-
-新会话发「帮我推荐」会返回 awaiting_user，再发「清淡」并附带 scene 即可恢复同一 run_id；可以在两条消息之间重启服务。客户端重试同一消息请复用 message_id，改变内容时使用新的 ID。
-
-用户主动请求可以在关闭个性化时处理当前需求，不恢复系统主动推送；硬约束、类目关闭仍生效。会话与记忆按 user_id / tenant_id 限定归属。本地 MVP 依赖上游验证身份，未提供登录认证。
-
-验证新增多轮回放：
+macOS/Linux：
 
 ```bash
-python eval/personal_runner.py
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[dev]'
+.venv/bin/python -m uvicorn rec_agent.api:app --host 127.0.0.1 --port 8000
 ```
 
-Windows 若 `python` 指向旧环境，可统一使用 `G:\software\anaconda\python.exe` 执行 pytest 与 eval。本轮未实现延后提醒、待确认动作、Java 同步与线上实验。
+其他 3.10+ 环境也可直接 `python -m uvicorn ...`。本机已验收解释器为 `G:\software\anaconda\python.exe`，不是其他机器必须安装的路径。
 
+| URL | 用途 |
+| --- | --- |
+| `/` | 会话、推荐、记忆和时机管理页面 |
+| `/legacy` | 原主动推荐实验台 |
+| `/docs` / `/openapi.json` | OpenAPI UI / schema |
+| `/health` | 进程存活，不检查真实供应商 Key |
 
-## 第二阶段：会话页面、自然理解与时机个性化
+默认不必创建 `.env`。如已有 `.env`，其值可能改变普通启动行为。环境变量与入口优先级见 [配置与验证](../docs/配置与验证.md)。
 
-启动后访问 `/` 使用会话和记忆管理页面；原推荐实验台保留在 `/legacy`。详细实现与边界见 [第二阶段说明](../docs/personal-agent-第二阶段.md)。
+## 2. 第一次页面演示
 
-可以连续尝试「今天想吃清淡的」→「30元以内」→「第二家以前吃过，不喜欢」→「为什么推荐这家」。临时忌口、预算和品类到 UTC+08 次日零点过期；明确长期表达走受控记忆策略。复杂否定或含糊指代先澄清。
+选择“新朋友”或“面食老客”，新建会话后依次输入：
 
-右侧可搜索、修改、删除记忆，并设置主动推荐的频次、冷却、允许时段与免打扰。设置由 Policy 实际执行；当前只约束已有主动信号，不创建定时提醒。原个性化授权、类目开关和全局规则继续生效。
+| 输入或操作 | 应看到什么 |
+| --- | --- |
+| 今天想吃清淡的 | 实时处理进度；最终出现经过校验的推荐卡片 |
+| 30元以内 | 当前预算收紧，商品/商家仍遵守全部硬约束 |
+| 为什么推荐这家 | 对应此前任务的理由与证据；卡片可打开依据弹窗 |
+| 以后别推辣的 | 明确约束写入个人记忆，右侧可查来源和有效期 |
+| 修改这条记忆 | 产生新版本，旧记录保留为 superseded |
+| 删除记忆 | 当前记录标记 deleted，后续有效上下文排除 |
+| 工作时不要打扰 | 保存 09–18 点额外主动免打扰规则 |
+| 推荐时机页签 | 调整时区偏移、频次、冷却、允许/免打扰时段 |
 
-新增 `GET /v1/users/{user_id}/sessions`、`GET /v1/sessions/{session_id}/messages`、`GET/PUT /v1/users/{user_id}/delivery-preferences` 与页面配置接口。个人会话现支持模型→工具→观察→继续决策，保留白名单、步数、deadline 和确定性写入校验。
+牌面与商家集合受用户画像、已有记忆、库存、位置和曝光影响，不保证每次相同。商家指代必须唯一；没有第二家时不能用“第二家不喜欢”完成绑定。换批为空是允许结果，不自动绕过约束。
 
-新增质量回归：`python eval/quality_runner.py`，16 组多轮用例，输出约束/记忆/状态检查及调用、工具、token、消息端到端延迟、降级率。会话与推荐的模型调用指标分层保存；不按 Mock 延迟推断线上表现。
+在新会话只说“帮我推荐”，会进入 awaiting_user；回答“清淡”可继续。页面默认附上海演示位置；纯 API 调用缺少位置时会继续问位置，不编造坐标。可以在等待与回答之间重启服务，恢复应沿用同一个 run_id。
 
+## 3. 数据怎样区分
 
-聊天页面已默认使用 SSE 流式接口：发送后立即显示处理进展，最终回复校验落库后分段显示，推荐卡片随最终结果展示。接口为 `POST /v1/sessions/{session_id}/messages/stream`，与原消息入口使用相同请求体；原 JSON 接口保留。事件为 status / reply_delta / result / error，不透传模型未校验草稿。断线重试复用原 message_id，后台已认领工作继续执行；详情见第二阶段说明的“流式会话反馈”。
+| 内容 | 保存位置 | 是否跨会话 |
+| --- | --- | --- |
+| 原始双方消息 | messages | 保留交互，不全部自动变成个人记忆 |
+| 今天的口味、预算、临时忌口 | sessions 的短期字段 | 限当前会话，UTC+08 次日零点后读取时排除 |
+| 明确偏好、约束、约定、事件 | memories | 有效状态与 TTL 内可跨会话使用 |
+| 负反馈、曝光、交付与场景记录 | 原 Store 动态表 | 独立持久化，参与硬过滤、频控和去重 |
 
-前端流解码检查：`node tests/stream_client_check.cjs`（Node 18+，无需安装 npm 依赖）。
+“今天不吃辣”和“以后不吃辣”不是同一生命周期。“不是不吃辣”或含糊条件先澄清。点击只形成事件，不直接写为长期喜欢。
+
+删除 memories 不会删除全部原始消息、任务、Trace 或独立不感兴趣 TTL；也不能移除种子硬约束。修改记忆要使用 PATCH 返回的**新 memory_id**。
+
+## 4. 模型模式与外置 Key
+
+普通启动默认 `REC_AGENT_USE_MOCK_LLM=true`。切换真实模式建议使用专用入口：
+
+```powershell
+G:\software\anaconda\python.exe -m rec_agent.live --key-file G:\code\api-key.txt --config-file G:\llm.config.txt --port 8000
+```
+
+Key 文件由程序直接读取，不在页面输入，不复制到仓库。外置供应商文件示例：
+
+```text
+base_url=https://api.deepseek.com/v1
+model=deepseek-chat
+```
+
+可传 `--base-url`、`--model` 覆盖。不要输出 Settings 或 Key 文件排查；配置变更需要重启。live 默认仅监听 127.0.0.1，采用较长本地验证预算，与普通入口默认值不同。
+
+如果使用常规入口配环境变量，PowerShell 语法为：
+
+```powershell
+$env:REC_AGENT_USE_MOCK_LLM = 'false'
+$env:REC_AGENT_LLM_API_KEY_FILE = 'G:\code\api-key.txt'
+$env:REC_AGENT_LLM_CONFIG_FILE = 'G:\llm.config.txt'
+python -m uvicorn rec_agent.api:app --host 127.0.0.1 --port 8000
+```
+
+这只是另一种启动方法，不要在同一端口重复启动两个服务。重启前先确认进程确实属于本项目。更多字段、优先级和失败原因见 [配置与验证](../docs/配置与验证.md)。
+
+## 5. 接口分组
+
+| 分组 | 接口 |
+| --- | --- |
+| 推荐 | POST /v1/recommendation-tasks；GET 任务与 /trace |
+| 反馈 | POST /v1/recommendations/{task_id}/feedback |
+| 消息 | POST /v1/sessions/{session_id}/messages；POST 同路径 /stream |
+| 历史 | GET /v1/users/{user_id}/sessions；GET /v1/sessions/{session_id}/messages |
+| 记忆 | GET /v1/users/{user_id}/memories；PATCH/DELETE 指定 memory_id |
+| 时机 | GET/PUT /v1/users/{user_id}/delivery-preferences |
+| 运行 | GET /v1/runs/{run_id}?user_id=...&tenant_id=t_demo |
+| 页面配置 | GET /v1/client-config |
+
+完整字段、错误、默认值、幂等与 owner 行为见 [API 参考](../docs/API参考.md)；可复制的 PowerShell 全流程见 [使用与接口](../docs/personal-agent-使用与接口.md)。
+
+客户端应区分 HTTP 成功、会话 state 与推荐 status。completed 且 recommendation=null 可能是保存偏好或解释；SSE result 也可能返回 received 缓存，不保证推荐已完成。
+
+## 6. 流式接入
+
+页面默认走 SSE：真实运行进度→已校验回复分段→完整结果。事件为 status、reply_delta、result、error，10 秒空闲心跳；推荐卡片在 result 后展示。
+
+这里没有上游 token 透传，未把内部规划草稿或原始工具参数流给浏览器。回复先完成校验和持久化，再按最多 12 个字符分段，前端按帧绘制。
+
+断线不取消已认领工作；重试复用原 message_id、会话与文本，避免重复写入。没有 Last-Event-ID 断点续传或停止任务按钮。完整客户端示例、事件字段与缓冲排查见 [流式协议](../docs/流式协议.md)。
+
+## 7. 主动时机规则
+
+可以设置暂停、滚动窗口次数上限、冷却、允许时段与额外免打扰。“午饭前推荐”对应 11–12 点允许窗口，“工作时不要打扰”对应每天 09–18 点；目前不接工作日历。
+
+只有收到主动场景信号时才检查这些规则，没有后台唤醒和延后提醒。个人允许窗口不能覆盖全局/个人免打扰，也不能恢复关闭的个性化授权。用户主动提问可处理当前请求，不恢复系统推送。
+
+当前个人时机用固定 UTC 偏移，不支持完整夏令时规则；“每天最多几次”实际复用全局计数窗，默认滚动 24 小时，不是自然日清零。
+
+## 8. 测试与评测
+
+```powershell
+python -m pytest -q
+python eval/runner.py
+python eval/personal_runner.py
+python eval/quality_runner.py
+python eval/smoke_llm.py
+node tests/stream_client_check.cjs
+node --check web/personal.js
+```
+
+默认全部无需真实 Key。SSE 测试会在本机随机端口启动临时服务；若端口绑定被拦截，应区分环境失败与业务断言失败。
+
+实现阶段结果为 115 项 pytest、四臂 19/19、原多轮 4/4、新质量 16/16、FakeOpenAI 2/2。真实供应商和桌面 UI 另有功能验收；测试数量不代表线上收益或全部中文理解都正确。
+
+需要真实供应商验证时单独运行 `python eval/smoke_llm.py --real --key-file G:\code\api-key.txt`。它会发起实际模型调用，不属于默认离线回归。指标口径与覆盖矩阵见 [配置与验证](../docs/配置与验证.md)。
+
+## 9. 目录与排查
+
+```text
+rec_agent/       HTTP、会话、推荐、原话解析、记忆、配置与持久层
+  runtime/       两类模型循环、工具、状态机、Guard、Trace 与预算
+web/             personal 页面、SSE 解码器与 legacy 实验台
+fixtures/        商家、商品与演示用户种子
+tests/          自动化用例与 Node 流解码检查
+eval/           四臂、多轮、质量与协议冒烟
+```
+
+默认数据库 `python/data/rec_agent.db`，已被 Git 忽略；当前没有 DB_PATH 环境变量或 schema 迁移工具。备份、运行 ID 关联、进程中断与常见问题见 [运行与排查](../docs/personal-agent-运行与排查.md)。
+
+## 10. 尚未完成
+
+统一登录认证、每会话串行队列、任意崩溃点恢复、后台提醒、待确认动作/下单/支付、彻底遗忘、Java 同步与线上实验。当前身份来自请求声明，适用于本地可信演示，不应直接作为公网多用户服务。

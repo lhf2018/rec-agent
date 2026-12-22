@@ -1,6 +1,6 @@
 # Personal Agent 使用与接口
 
-本文的示例基于 Python 第一阶段接口，继续兼容。页面、扩展语言、时机和模型循环的新行为以 [第二阶段说明](./personal-agent-第二阶段.md) 为准。架构见 [第一阶段设计](./personal-agent-第一阶段.md)，故障定位见 [运行与排查](./personal-agent-运行与排查.md)。示例面向本地可信环境；当前接口未实现登录认证。
+本文提供当前 Python 接口的操作流程。完整字段见 [API 参考](./API参考.md)，流式客户端见 [流式协议](./流式协议.md)，模型循环与时机实现见 [第二阶段说明](./personal-agent-第二阶段.md)。架构见 [第一阶段设计](./personal-agent-第一阶段.md)，故障定位见 [运行与排查](./personal-agent-运行与排查.md)。示例面向本地可信环境；当前接口未实现登录认证。
 
 ## 1. 启动与准备
 
@@ -179,6 +179,57 @@ message_id 当前为 messages 表的全局主键，客户端应包含会话前�
 
 ## 6. 当前能理解到什么程度
 
-Mock 可稳定演示上述用语。当前口味/品类识别覆盖清淡、面食、沙拉、汉堡、咖啡；明确“别推辣的”可保存为约束。更复杂的否定、条件、代词与多个偏好不应视为已支持。
+Mock 可稳定演示上述用语。当前口味/品类识别覆盖清淡、面食、沙拉、汉堡、咖啡；明确“别推辣的”可保存为约束。支持有限的商家序号/名称指代、多项忌口和分句作用域；复杂否定、条件与歧义会先澄清，不应视为支持开放域理解。
 结构化 delivery_preferences 约定已实际限制主动时机和频次；其他自由文本 instruction 仍只进入上下文。临时需求当前按 UTC+08 次日零点到期。
 真实模型可提出意图和个人工具调用，但长期记忆仍受确定性原话校验约束；切换真实模型不等于获得任意自然语言记忆写入能力。
+
+
+## 7. 主动时机的 API 演示
+
+下面沿用前文 `$base`、`$user`、`$tenant`。先读取，再保存一份完整设置；PUT 不是局部 PATCH，未传字段会补默认值。
+
+```powershell
+$currentTiming = Invoke-RestMethod "$base/v1/users/$user/delivery-preferences?tenant_id=$tenant"
+$currentTiming | ConvertTo-Json -Depth 12
+$timingBody = @{
+    enabled = $true
+    utc_offset_minutes = 480
+    max_per_day = 2
+    cooldown_minutes = 180
+    quiet_hours = @(@(9, 11), @(12, 18))
+    preferred_hours = ,@(11, 12)
+}
+$timingJson = $timingBody | ConvertTo-Json -Depth 12
+$savedTiming = Invoke-RestMethod -Method Put `
+    -Uri "$base/v1/users/$user/delivery-preferences?tenant_id=$tenant" `
+    -ContentType 'application/json; charset=utf-8' `
+    -Body ([System.Text.Encoding]::UTF8.GetBytes($timingJson))
+$savedTiming.preferences | ConvertTo-Json -Depth 12
+```
+
+PowerShell 中单个嵌套数组用一元逗号 `,@(11, 12)` 保持二维结构，避免序列化成 `[11,12]` 而被接口拒绝。
+
+此设置在 UTC+08 的 11–12 点允许主动推荐，09–11、12–18 额外免打扰；两次成功交付至少间隔 180 分钟，默认滚动 24 小时最多两次。全局免打扰和个性化授权仍独立生效。
+
+注意：若把 quiet_hours 写成 `[[9,18]]`，那么 11–12 也在免打扰范围，preferred_hours 无权覆盖它。时机规则是多个条件共同限制，不是后面的设置覆盖前面的限制。
+
+保存设置本身不产生推荐，也不预约未来任务。用户现在主动聊天不受这些主动时机约束；若要验证主动规则，应调用原场景推荐接口并检查 decision_reason_code。选择 u_opt_out 时，即便允许时段到来也仍然不恢复主动推送。
+
+## 8. 会话与运行关联
+
+```powershell
+$sessionList = Invoke-RestMethod "$base/v1/users/$user/sessions?tenant_id=$tenant"
+$sessionList | ConvertTo-Json -Depth 8
+$history = Invoke-RestMethod "$base/v1/sessions/$session/messages?user_id=$user&tenant_id=$tenant"
+$history.messages | Select-Object role, content, created_at
+```
+
+会话列表最多 50 项，当前按创建记录逆序，不按最近消息活动排序。用户消息的 response 字段保留该轮结构化结果；assistant 消息通常只保存原文。没有独立的历史分页、搜索或摘要接口。
+
+外层 run_id 是会话运行；需要检查商家筛选和 Guard 时，用 recommendation.task_id 查询原任务 `/trace`。澄清回答可续用外层运行 ID，后续推荐任务有自己的 ID。不要把 session_id、message_id、run_id 和 task_id 互换。
+
+## 9. 流式方式怎样使用
+
+页面已默认采用 `/messages/stream`。纯 API 调用时，body 与前文相同，客户端需请求 text/event-stream 并逐帧读取。PowerShell 的 Invoke-RestMethod 示例适合原 JSON 接口，不作为证明即时流到达的工具。
+
+完整可执行的标准库客户端和浏览器示例见 [流式协议](./流式协议.md)。如果中断，不要只把已收到的 reply_delta 当完整回复；收到 result 后才确认最终业务状态，卡片也在这之后展示。
