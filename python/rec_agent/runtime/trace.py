@@ -8,7 +8,8 @@ from typing import Any
 class TraceRecorder:
     """Structured run trace; required fields per tech design §10.5."""
 
-    def __init__(self, run_id: str | None = None) -> None:
+    def __init__(self, run_id: str | None = None, runtime=None) -> None:
+        self.runtime = runtime
         self.run_id = run_id or f"run_{uuid.uuid4().hex[:10]}"
         self.started = time.perf_counter()
         self.steps: list[dict[str, Any]] = []
@@ -76,6 +77,8 @@ class TraceRecorder:
         if extra:
             row.update(extra)
         self.steps.append(row)
+        if self.runtime:
+            self.runtime.store.run_event(self.run_id, 'step', step=row)
 
     def add_guard(self, result: dict[str, Any]) -> None:
         self.guard_results.append(result)
@@ -83,6 +86,10 @@ class TraceRecorder:
             self.steps[-1]["guard_results"] = list(self.guard_results)
 
     def bump_model(self, n: int = 1) -> None:
+        if self.runtime:
+            state = self.runtime.store.get_run(self.run_id)['state']
+            if state != 'model_turn':
+                self.runtime.transition(self.run_id, 'model_turn', 'model_call')
         self.model_calls += n
 
     def summary(self) -> dict[str, Any]:

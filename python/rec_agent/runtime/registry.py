@@ -91,6 +91,49 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
 }
 
 
+PERSONAL_TOOLS = {'search_memory', 'propose_memory_update', 'ask_user'}
+TOOL_WHITELIST = TOOL_WHITELIST | PERSONAL_TOOLS
+from rec_agent.memory import MemoryProposal
+
+TOOL_SCHEMAS.update({
+    'search_memory': {'description': 'Search only current owner active memories.', 'parameters': {
+        'type': 'object', 'properties': {'keyword': {'type': 'string'},
+        'memory_type': {'type': 'string', 'enum': ['episodic', 'preference', 'constraint', 'instruction']}},
+        'additionalProperties': False}},
+    'ask_user': {'description': 'Pause and persist a clarification question.', 'parameters': {
+        'type': 'object', 'required': ['question'], 'properties': {'question': {'type': 'string', 'minLength': 1, 'maxLength': 1000}},
+        'additionalProperties': False}},
+    'propose_memory_update': {
+        'description': 'Propose an owner-bound memory write; runtime validates explicit user evidence.',
+        'parameters': MemoryProposal.model_json_schema(),
+    }
+})
+
+
+def _validate(value, schema):
+    kind = schema.get('type')
+    types = {'object': dict, 'array': list, 'string': str, 'integer': int, 'number': (int, float), 'boolean': bool}
+    if kind in types and (not isinstance(value, types[kind]) or (kind in ('integer', 'number') and isinstance(value, bool))):
+        return False
+    if 'enum' in schema and value not in schema['enum']:
+        return False
+    if isinstance(value, dict):
+        props = schema.get('properties', {})
+        if any(k not in value for k in schema.get('required', [])):
+            return False
+        if schema.get('additionalProperties') is False and set(value) - set(props):
+            return False
+        if any(not _validate(v, props[k]) for k, v in value.items() if k in props):
+            return False
+    if isinstance(value, list) and any(not _validate(v, schema.get('items', {})) for v in value):
+        return False
+    if isinstance(value, str) and not schema.get('minLength', 0) <= len(value) <= schema.get('maxLength', 100000):
+        return False
+    if isinstance(value, (int, float)) and not schema.get('minimum', float('-inf')) <= value <= schema.get('maximum', float('inf')):
+        return False
+    return True
+
+
 class ToolRegistry:
     def names(self) -> list[str]:
         return sorted(TOOL_WHITELIST)
@@ -124,6 +167,15 @@ class ToolRegistry:
         if name not in TOOL_WHITELIST:
             return "unknown_tool"
         schema = TOOL_SCHEMAS[name]["parameters"]
+        if not isinstance(args, dict) or not _validate(args, schema):
+            return 'invalid_argument:schema'
+        if name == 'propose_memory_update':
+            from rec_agent.memory import MemoryProposal
+            try:
+                MemoryProposal.model_validate(args)
+            except Exception:
+                return 'invalid_argument:memory_proposal'
+
         required = schema.get("required") or []
         for key in required:
             if key not in args or args[key] in (None, ""):

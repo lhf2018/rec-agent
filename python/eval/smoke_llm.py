@@ -1,7 +1,7 @@
 """Smoke the real LLM tool-calling path.
 
 Default: local FakeOpenAI server (no API key).
-Real provider: reads key from G:\\llm apikey.txt (outside repo) via --real.
+Real provider: reads key from G:\\code\\api-key.txt (outside repo) via --real.
 
   python eval/smoke_llm.py
   python eval/smoke_llm.py --real
@@ -106,7 +106,7 @@ def main() -> int:
             # Never print the key — only non-secret endpoints.
             print(
                 f"Using real LLM base={probe.llm_base_url} model={probe.llm_model} "
-                f"key_file={args.key_file!r} key_len={len(probe.llm_api_key)}"
+                f"key_file={args.key_file!r}"
             )
             llm_factory = lambda force: live_llm_settings(force_route=force, **overrides)
         else:

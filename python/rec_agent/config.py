@@ -20,7 +20,7 @@ class Settings(BaseSettings):
 
     use_mock_llm: bool = True
     llm_api_key: str = ""
-    # Outside-repo paths (e.g. G:\llm apikey.txt). Empty = do not read files.
+    # Outside-repo paths (e.g. G:\code\api-key.txt). Empty = do not read files.
     llm_api_key_file: str = ""
     llm_config_file: str = ""
     llm_base_url: str = ""

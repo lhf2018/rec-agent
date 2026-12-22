@@ -43,6 +43,29 @@ def test_live_settings_reads_external_files(tmp_path: Path):
     assert s.llm_ready()
 
 
+def test_live_server_reads_external_key_without_logging(tmp_path, capsys, monkeypatch):
+    from rec_agent.live import server_settings
+    key = tmp_path / 'external-key.txt'
+    cfg = tmp_path / 'provider.txt'
+    key.write_text('sk-synthetic-bom-key\n', encoding='utf-8-sig')
+    cfg.write_text('base_url=https://provider.example/v1\nmodel=test-model\n', encoding='utf-8')
+    monkeypatch.setenv('REC_AGENT_LLM_API_KEY', 'other-synthetic-key')
+    settings = server_settings(key, cfg)
+    assert settings.llm_api_key == 'sk-synthetic-bom-key'
+    assert settings.use_mock_llm is False
+    assert settings.llm_base_url == 'https://provider.example/v1'
+    assert settings.llm_model == 'test-model'
+    captured = capsys.readouterr()
+    assert not captured.out and not captured.err
+
+
+def test_live_server_missing_file_fails_closed(tmp_path):
+    import pytest
+    from rec_agent.live import server_settings
+    with pytest.raises(ValueError, match='key_file_not_found'):
+        server_settings(tmp_path / 'missing.txt', tmp_path / 'provider.txt')
+
+
 def test_repair_draft_fills_numeric_reason_and_evidence():
     cat = Catalog()
     eng = RecommendationEngine(cat)

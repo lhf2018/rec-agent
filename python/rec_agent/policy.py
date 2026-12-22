@@ -46,11 +46,17 @@ class Policy:
         self.settings = settings or get_settings()
 
     def check_eligibility(self, snapshot: UserSnapshot, scene: Scene) -> EligibilityResult:
-        if not snapshot.allow_personalized:
+        if not snapshot.allow_personalized and not snapshot.user_initiated:
             return EligibilityResult(False, "not_authorized")
         if "*" in snapshot.category_opt_out or "active_recommend" in snapshot.category_opt_out:
             return EligibilityResult(False, "category_opt_out")
 
+        if snapshot.user_initiated:
+            return EligibilityResult(True, None)
+        from rec_agent.timing import check_timing
+        timing_reason = check_timing(snapshot, scene)
+        if timing_reason:
+            return EligibilityResult(False, timing_reason)
         hour = parse_hour_in_zone(scene.occurred_at)
         start, end = self.settings.dnd_start_hour, self.settings.dnd_end_hour
         in_dnd = hour >= start or hour < end if start > end else start <= hour < end
@@ -126,6 +132,8 @@ class Policy:
 
     def check_opportunity(self, snapshot: UserSnapshot, scene: Scene) -> OpportunityDecision:
         features = self.opportunity_features(snapshot, scene)
+        if snapshot.user_initiated:
+            return OpportunityDecision(OpportunityResult.recommend_now, "user_requested", score=1, features=features)
         score = self.score_opportunity(features)
 
         def decide(result: OpportunityResult, reason: str) -> OpportunityDecision:
@@ -222,7 +230,7 @@ class Policy:
         snapshot: UserSnapshot,
         merchant_ids: list[str],
     ) -> DeliveryResult:
-        if not snapshot.allow_personalized:
+        if not snapshot.allow_personalized and not snapshot.user_initiated:
             return DeliveryResult(False, "delivery_blocked_not_authorized")
         for mid in merchant_ids:
             if mid in snapshot.hard.not_interested_merchants:

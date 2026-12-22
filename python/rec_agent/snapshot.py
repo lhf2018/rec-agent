@@ -36,6 +36,7 @@ class SnapshotBuilder:
         *,
         now: datetime | None = None,
         scene_key: str | None = None,
+        message: str = "",
     ) -> UserSnapshot | None:
         raw = self.catalog.get_user(user_id)
         if not raw:
@@ -94,6 +95,25 @@ class SnapshotBuilder:
             budget_min=snap.hard.budget_min,
             budget_max=snap.hard.budget_max,
         )
+        if self.store:
+            from rec_agent.memory import select_context
+            memories = self.store.list_memories(user_id, snap.tenant_id, now=clock)
+            # Apply every active hard constraint, independently of context truncation.
+            for m in memories:
+                if m['memory_type'] == 'constraint':
+                    key, values = m['content']['key'], m['content']['value']
+                    if key in ('dietary_forbid', 'blocked_merchants'):
+                        setattr(snap.hard, key, list(dict.fromkeys(getattr(snap.hard, key) + values)))
+            from rec_agent.timing import preferences_from_memories
+            snap.delivery_preferences = preferences_from_memories(memories)
+            snap.delivery_preferences_explicit = any(m['content']['key'] == 'delivery_preferences' for m in memories)
+            snap.memory_context = select_context(memories, message)
+            snap.used_memory_ids = list(dict.fromkeys([m['memory_id'] for m in memories if m['memory_type'] == 'constraint'] + [m['memory_id'] for m in snap.memory_context]))
+            for m in snap.memory_context:
+                if m['memory_type'] == 'preference':
+                    key = m['content']['key']
+                    setattr(snap, key, list(dict.fromkeys(getattr(snap, key) + m['content']['value'])))
+        snap.current_message = message
         snap.runtime = runtime
         snap.built_at = to_utc_iso(clock)
         return snap

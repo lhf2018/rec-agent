@@ -1,0 +1,142 @@
+[
+  {
+    "name": "temporary_spice",
+    "messages": [
+      "今天不吃辣",
+      "为什么推荐这家"
+    ],
+    "forbid": "辣",
+    "memory_count": 0
+  },
+  {
+    "name": "permanent_spice",
+    "messages": [
+      "以后别推辣的",
+      "今天想吃清淡的",
+      "为什么推荐这家"
+    ],
+    "forbid": "辣",
+    "memory_key": "dietary_forbid",
+    "min_results": 1
+  },
+  {
+    "name": "budget_refinement",
+    "messages": [
+      "今天想吃清淡的",
+      "30元以内"
+    ],
+    "last_budget": 30,
+    "memory_count": 0,
+    "min_results": 1
+  },
+  {
+    "name": "cheaper",
+    "messages": [
+      "想吃面食",
+      "便宜一点"
+    ],
+    "memory_count": 0
+  },
+  {
+    "name": "explicit_preference",
+    "messages": [
+      "记住我喜欢面食",
+      "今天想吃面食"
+    ],
+    "memory_key": "preferred_tags",
+    "min_results": 1
+  },
+  {
+    "name": "ambiguous_negation",
+    "messages": [
+      "不是不吃辣，只是今天不舒服"
+    ],
+    "state": "awaiting_user",
+    "memory_count": 0
+  },
+  {
+    "name": "ambiguous_condition",
+    "messages": [
+      "如果下雨才推荐面食"
+    ],
+    "state": "awaiting_user",
+    "memory_count": 0
+  },
+  {
+    "name": "clarification",
+    "messages": [
+      "帮我推荐",
+      "清淡"
+    ],
+    "same_run": true,
+    "memory_count": 0,
+    "min_results": 1
+  },
+  {
+    "name": "ordinal_dislike",
+    "messages": [
+      "今天想吃清淡的",
+      "第二家以前吃过，不喜欢"
+    ],
+    "block_ordinal": 2,
+    "memory_key": "blocked_merchants"
+  },
+  {
+    "name": "ambiguous_merchant",
+    "messages": [
+      "今天想吃清淡的",
+      "别推刚才那家"
+    ],
+    "state": "awaiting_user",
+    "memory_count": 0
+  },
+  {
+    "name": "refresh",
+    "messages": [
+      "今天想吃清淡的",
+      "换一批"
+    ],
+    "disjoint": true
+  },
+  {
+    "name": "timing_quiet",
+    "messages": [
+      "工作时不要打扰"
+    ],
+    "timing_at": "2026-12-22T04:00:00Z",
+    "timing_reason": "personal_quiet_hours"
+  },
+  {
+    "name": "timing_preferred",
+    "messages": [
+      "午饭前推荐"
+    ],
+    "timing_at": "2026-12-22T06:00:00Z",
+    "timing_reason": "outside_personal_window"
+  },
+  {
+    "name": "timing_cap",
+    "messages": [
+      "每天最多两次"
+    ],
+    "timing_cap": 2
+  },
+  {
+    "name": "multiple_constraints",
+    "messages": [
+      "以后不吃辣和蛋",
+      "今天想吃面食"
+    ],
+    "forbid": "辣",
+    "memory_key": "dietary_forbid"
+  },
+  {
+    "name": "allergy",
+    "messages": [
+      "我对花生过敏",
+      "想吃面食"
+    ],
+    "memory_key": "dietary_forbid",
+    "min_results": 1
+  }
+]

@@ -67,4 +67,10 @@ class FeedbackService:
             return {"ok": False, "error": "unsupported_event"}
 
         self.store.add_feedback(task_id, user_id, body.merchant_id, body.event_type, event_time)
+        from rec_agent.memory import MemoryPolicy
+        MemoryPolicy(self.store).propose(user_id, task.get('request', {}).get('tenant_id', 't_demo'), {
+            'memory_type': 'episodic', 'content': {'key': 'event', 'value': body.event_type + ':' + str(body.merchant_id)},
+            'source': 'feedback', 'evidence_ref': task_id,
+            'expires_at': to_utc_iso(expires) if body.event_type == 'not_interested' else None,
+        }, trusted=True)
         return {"ok": True}

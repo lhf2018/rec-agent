@@ -1,0 +1,6 @@
+[
+  {"name": "explicit_constraint", "initial": [], "messages": ["以后别推辣的", "今天想吃清淡的", "为什么推荐这家", "换一批"], "forbid": "辣", "memory_type": "constraint"},
+  {"name": "preference_replaces_inference", "initial": [{"memory_type": "preference", "content": {"key": "preferred_tags", "value": ["汉堡"]}, "source": "behavior_inferred"}], "messages": ["以后喜欢清淡", "今天想吃清淡的"], "memory_type": "preference", "superseded": 1},
+  {"name": "clarification_resume", "initial": [], "messages": ["帮我推荐", "清淡"], "awaiting": true},
+  {"name": "click_is_event", "initial": [], "messages": ["想吃面食"], "feedback": "click", "memory_type": "episodic"}
+]

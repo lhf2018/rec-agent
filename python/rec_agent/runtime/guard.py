@@ -41,8 +41,18 @@ class GuardResult:
 
 
 class Guard:
-    def __init__(self, settings: Settings | None = None) -> None:
+    def __init__(self, settings: Settings | None = None, store=None) -> None:
+        self.store = store
         self.settings = settings or get_settings()
+
+    def validate_memory_refs(self, memory_ids, snapshot, now=None):
+        if not memory_ids:
+            return True
+        if not snapshot or not self.store:
+            return False
+        valid = {m['memory_id'] for m in self.store.list_memories(
+            snapshot.user_id, snapshot.tenant_id, now=now or utc_now())}
+        return set(memory_ids) <= (valid & set(snapshot.used_memory_ids))
 
     def build_evidence_index(
         self,
@@ -113,6 +123,7 @@ class Guard:
         *,
         candidate_set_version: str = "",
         now: datetime | None = None,
+        snapshot=None,
     ) -> GuardResult:
         if decision == "skip":
             return GuardResult(ok=True, merchants=[])
@@ -128,6 +139,9 @@ class Guard:
             merchants = merchants[: self.settings.max_merchants]
 
         for m in merchants:
+            if not self.validate_memory_refs(m.memory_ids + re.findall(r'mem_[A-Za-z0-9_]+', m.reason), snapshot, clock):
+                errors.append('invalid_memory_reference:' + m.merchant_id)
+                continue
             if m.merchant_id not in allowed_ids:
                 errors.append(f"not_in_allowed:{m.merchant_id}")
                 continue
@@ -161,6 +175,9 @@ class Guard:
 
             products: list[RecommendedProduct] = []
             for p in m.products[: self.settings.max_products_per_merchant]:
+                if not self.validate_memory_refs(p.memory_ids + re.findall(r'mem_[A-Za-z0-9_]+', p.reason), snapshot, clock):
+                    errors.append('invalid_memory_reference:' + p.product_id)
+                    continue
                 owner_ok = any(cp.product_id == p.product_id for cp in cand.products)
                 if not owner_ok:
                     errors.append(f"product_wrong_merchant:{p.product_id}")
@@ -195,6 +212,7 @@ class Guard:
                         or next(cp.name for cp in cand.products if cp.product_id == p.product_id),
                         reason=p.reason,
                         evidence_ids=p.evidence_ids,
+                        memory_ids=p.memory_ids,
                     )
                 )
             if not products:
@@ -206,6 +224,7 @@ class Guard:
                     name=m.name or cand.name,
                     reason=m.reason,
                     evidence_ids=m.evidence_ids,
+                    memory_ids=m.memory_ids,
                     products=products,
                 )
             )

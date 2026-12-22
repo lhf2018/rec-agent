@@ -41,6 +41,7 @@ class _LoopState:
     compare_pick: str | None = None
     demote_ids: set[str] = field(default_factory=set)
     submit_failures: int = 0
+    tool_calls: int = 0
     self_score: float | None = None
     compared: bool = False
     supplemented: bool = False
@@ -85,6 +86,16 @@ class AgentLoop:
         if deadline_at is None:
             deadline_at = utc_now() + timedelta(milliseconds=self.settings.task_timeout_ms)
         recorder.set_meta(route_mode=mode.value, deadline_at=to_utc_iso(deadline_at))
+        if recorder.runtime:
+            run = recorder.runtime.store.get_run(recorder.run_id)
+            import json as _json
+            with recorder.runtime.store._conn() as conn:
+                conn.execute('UPDATE runs SET phase_data=? WHERE run_id=?', (_json.dumps({
+                    **run['phase_data'], 'recommendation': {
+                        'candidate_set_version': candidate_set_version,
+                        'candidates': [c.model_dump(mode='json') for c in candidates],
+                        'need_compare': need_compare, 'need_freshness': need_freshness,
+                        'supplement_needed': supplement_needed}}, ensure_ascii=False), recorder.run_id))
         budget = DeadlineBudget(deadline_at, self.settings)
         state = _LoopState(
             snapshot=snapshot,
@@ -176,7 +187,7 @@ class AgentLoop:
             recorder,
             budget,
             mode=RouteMode.react,
-            tool_names=self.registry.names(),
+            tool_names=[n for n in self.registry.names() if n not in {"search_memory", "propose_memory_update", "ask_user"}],
             tool_choice="auto",
             hints={
                 "need_compare": need_compare,
@@ -503,6 +514,15 @@ class AgentLoop:
             messages.append(assistant_msg)
 
             for tc in resp.tool_calls:
+                arg_error = self.registry.validate_args(tc.name, tc.arguments)
+                if tc.name not in tool_names:
+                    arg_error = 'tool_not_allowed_in_route'
+                if arg_error:
+                    recorder.add_step(step_index=step, decision_reason_code=arg_error,
+                                      tool_name=tc.name, result_status='rejected')
+                    messages.append({'role': 'tool', 'tool_call_id': tc.id,
+                                     'content': json.dumps({'ok': False, 'error': arg_error})})
+                    continue
                 if tc.name == "submit_recommendation":
                     draft = self._repair_draft(
                         self._merchants_from_submit_args(tc.arguments, state), state
@@ -550,6 +570,9 @@ class AgentLoop:
                     continue
 
                 # Non-submit tools
+                state.tool_calls += 1
+                if state.tool_calls > self.settings.react_max_steps + self.settings.max_submit_failures:
+                    return self._fail_pack(recorder, state, ['tool_limit'], 'tool_limit')
                 timeout = (
                     self.settings.supplement_timeout_ms
                     if tc.name == "supplement_recall"
@@ -557,6 +580,8 @@ class AgentLoop:
                 )
                 if not budget.allow_tool(timeout):
                     return self._deadline_exhausted(recorder, state)
+                if recorder.runtime and recorder.runtime.store.get_run(recorder.run_id)['state'] != 'tool_pending':
+                    recorder.runtime.transition(recorder.run_id, 'tool_pending', 'tool_call:' + tc.name)
                 obs = self.tools.execute(
                     tc.name,
                     tc.arguments,
@@ -600,9 +625,14 @@ class AgentLoop:
         reason: str,
         timeout_ms: int | None = None,
     ) -> dict[str, Any] | None:
+        state.tool_calls += 1
+        if state.tool_calls > self.settings.react_max_steps + self.settings.max_submit_failures:
+            return None
         to = timeout_ms if timeout_ms is not None else self.settings.tool_timeout_ms
         if not budget.allow_tool(to):
             return None
+        if recorder.runtime and recorder.runtime.store.get_run(recorder.run_id)['state'] != 'tool_pending':
+            recorder.runtime.transition(recorder.run_id, 'tool_pending', 'tool_call')
         obs = self.tools.execute(
             name,
             args,
@@ -733,12 +763,21 @@ class AgentLoop:
         reason_code: str,
         decision: str = "recommend",
     ) -> dict[str, Any]:
+        state.tool_calls += 1
+        if state.tool_calls > self.settings.react_max_steps + self.settings.max_submit_failures:
+            return self._fail_pack(recorder, state, ['tool_limit'], 'tool_limit')
+        if recorder.deadline_at and not DeadlineBudget(recorder.deadline_at, self.settings).allow_tool(self.settings.tool_timeout_ms):
+            return self._deadline_exhausted(recorder, state)
         # Protocol: always go through submit_recommendation tool
         payload = {
             "decision": decision,
             "merchants": [m.model_dump() for m in draft],
             "self_score": self_score,
         }
+        if self_score is None:
+            payload.pop("self_score")
+        if recorder.runtime and recorder.runtime.store.get_run(recorder.run_id)['state'] != 'tool_pending':
+            recorder.runtime.transition(recorder.run_id, 'tool_pending', 'tool_call')
         obs = self.tools.execute(
             "submit_recommendation",
             payload,
@@ -810,6 +849,7 @@ class AgentLoop:
             state.evidence,
             candidate_set_version=state.version,
             now=utc_now(),
+            snapshot=state.snapshot,
         )
         recorder.add_guard({"ok": gr.ok, "errors": gr.errors, "soft_dropped": gr.soft_dropped})
         if gr.ok and gr.merchants:
@@ -901,6 +941,11 @@ class AgentLoop:
         prefer_soft_tags: bool = False,
     ) -> list[CandidateMerchant]:
         ordered = list(candidates)
+        if snapshot.session_intent:
+            topic = snapshot.session_intent
+            return sorted(candidates, key=lambda c: (
+                c.merchant_id in demote_ids,
+                not (topic == c.category or topic in c.tags), -c.score))
         if prefer_merchant_id and snapshot.short_term:
             topic = max(snapshot.short_term, key=lambda x: x.confidence).topic
             preferred = [c for c in candidates if c.category == topic]
@@ -1052,6 +1097,7 @@ class AgentLoop:
                     name=cand.name,
                     reason=str(item.get("reason") or "模型推荐"),
                     evidence_ids=list(item.get("evidence_ids") or [cand.evidence_id or f"cand_{mid}"]),
+                    memory_ids=item.get("memory_ids") if isinstance(item.get("memory_ids"), list) else (["mem_invalid"] if item.get("memory_ids") else []),
                     products=[
                         RecommendedProduct(
                             product_id=p.product_id,
@@ -1131,6 +1177,7 @@ class AgentLoop:
                         name=pc.name,
                         reason=p.reason or f"有库存，价格 {int(pc.price)} 元落在可接受区间",
                         evidence_ids=p.evidence_ids,
+                        memory_ids=p.memory_ids,
                     )
                 if pc is None:
                     continue
@@ -1155,6 +1202,7 @@ class AgentLoop:
                         name=p.name or pc.name,
                         reason=preason,
                         evidence_ids=peids,
+                        memory_ids=p.memory_ids,
                     )
                 )
             if not products and cand.products:
@@ -1175,6 +1223,7 @@ class AgentLoop:
                     name=m.name or cand.name,
                     reason=reason,
                     evidence_ids=eids,
+                    memory_ids=m.memory_ids,
                     products=products[: self.settings.max_products_per_merchant],
                 )
             )
@@ -1211,6 +1260,9 @@ class AgentLoop:
     def _snapshot_summary(self, snapshot: UserSnapshot) -> dict[str, Any]:
         return {
             "user_id": snapshot.user_id,
+            "current_message": snapshot.current_message,
+            "memory_context": snapshot.memory_context,
+            "used_memory_ids": snapshot.used_memory_ids,
             "long_term_categories": snapshot.long_term_categories,
             "preferred_tags": snapshot.preferred_tags,
             "frequent_merchants": snapshot.frequent_merchants,

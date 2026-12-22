@@ -128,6 +128,14 @@ class UserSnapshot(BaseModel):
     preferred_tags: list[str] = Field(default_factory=list)
     allow_personalized: bool = True
     category_opt_out: list[str] = Field(default_factory=list)
+    memory_context: list[dict[str, Any]] = Field(default_factory=list)
+    used_memory_ids: list[str] = Field(default_factory=list)
+    current_message: str = ""
+    session_intent: str = ""
+    delivery_preferences: dict[str, Any] = Field(default_factory=dict)
+    delivery_preferences_explicit: bool = False
+    user_initiated: bool = False
+    excluded_merchants: list[str] = Field(default_factory=list)
     # Seed-only conversion markers (static). Runtime delivery/scene live in runtime.
     recent_conversions: list[str] = Field(default_factory=list)
     runtime: RuntimeSignals = Field(default_factory=RuntimeSignals)
@@ -179,6 +187,7 @@ class EngineOutput(BaseModel):
 
 
 class RecommendedProduct(BaseModel):
+    memory_ids: list[str] = Field(default_factory=list)
     product_id: str
     name: str = ""
     reason: str
@@ -190,6 +199,7 @@ class RecommendedMerchant(BaseModel):
     name: str = ""
     reason: str
     evidence_ids: list[str] = Field(default_factory=list)
+    memory_ids: list[str] = Field(default_factory=list)
     products: list[RecommendedProduct] = Field(default_factory=list)
 
 
@@ -216,3 +226,19 @@ class FeedbackRequest(BaseModel):
     event_type: str
     merchant_id: str | None = None
     event_time: str | None = None
+
+
+class MessageRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    tenant_id: str
+    user_id: str
+    message: str = Field(min_length=1, max_length=4000)
+    task_id: str | None = None
+    message_id: str | None = Field(default=None, min_length=1, max_length=100)
+    scene: Scene | None = None
+
+
+class MemoryPatch(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    content: dict[str, Any] | None = None
+    expires_at: str | None = None

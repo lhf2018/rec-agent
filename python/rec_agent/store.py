@@ -3,6 +3,9 @@
 import json
 import sqlite3
 import uuid
+import threading
+from contextlib import contextmanager
+from rec_agent.personal_store import PersonalStoreMixin
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -28,16 +31,33 @@ class DeliverySummary:
     categories: list[str]
 
 
-class Store:
+class Store(PersonalStoreMixin):
     def __init__(self, path: Path | None = None) -> None:
         self.path = path or DB_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._local = threading.local()
         self._init()
+        self.init_personal()
 
-    def _conn(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.path)
+    @contextmanager
+    def _conn(self):
+        current = getattr(self._local, 'connection', None)
+        if current is not None:
+            yield current
+            return
+        conn = sqlite3.connect(self.path, timeout=60)
         conn.row_factory = sqlite3.Row
-        return conn
+        self._local.connection = conn
+        try:
+            conn.execute('BEGIN IMMEDIATE')
+            yield conn
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            self._local.connection = None
+            conn.close()
 
     def _init(self) -> None:
         with self._conn() as conn:

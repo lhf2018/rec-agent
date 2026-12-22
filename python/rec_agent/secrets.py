@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 # Outside the repo — never commit these files' contents into git.
-DEFAULT_LLM_API_KEY_FILE = Path(r"G:\llm apikey.txt")
+DEFAULT_LLM_API_KEY_FILE = Path(r"G:\code\api-key.txt")
 DEFAULT_LLM_CONFIG_FILE = Path(r"G:\llm.config.txt")
 
 
@@ -87,7 +87,7 @@ def load_llm_external_config(
     for path in paths:
         if not path.is_file():
             continue
-        text = path.read_text(encoding="utf-8").strip()
+        text = path.read_text(encoding="utf-8-sig").strip()
         if not text:
             continue
         parsed = _parse_kv_lines(text)

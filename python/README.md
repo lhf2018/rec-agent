@@ -98,7 +98,7 @@ API 文档：<http://127.0.0.1:8000/docs>
 
 | 文件 | 内容 |
 | --- | --- |
-| `G:\llm apikey.txt` | 一行 API Key（当前为 DeepSeek Key） |
+| `G:\code\api-key.txt` | 一行 API Key，由程序读取，不复制到仓库 |
 | `G:\llm.config.txt` | `base_url=https://api.deepseek.com/v1` · `model=deepseek-chat` |
 
 ```bash
@@ -107,9 +107,17 @@ python eval/smoke_llm.py --real
 
 # 或环境变量
 REC_AGENT_USE_MOCK_LLM=false
-REC_AGENT_LLM_API_KEY_FILE=G:\llm apikey.txt
+REC_AGENT_LLM_API_KEY_FILE=G:\code\api-key.txt
 REC_AGENT_LLM_CONFIG_FILE=G:\llm.config.txt
 ```
+
+独立真实模式启动入口（默认 Mock 的原启动方式保留）：
+
+```powershell
+G:\software\anaconda\python.exe -m rec_agent.live --key-file G:\code\api-key.txt
+```
+
+程序读取该文件和现有外置 `G:\llm.config.txt`，不输出 Key；文件修改后重启生效。供应商地址和模型必须与 Key 匹配，可通过 `--base-url`、`--model` 或 `--config-file` 指定，不根据 Key 猜测供应商。默认只监听 `127.0.0.1:8000`。
 
 未配置 key/base 时 Agent 会降级为 `llm_not_configured`；官方 OpenAI 401 时为 `llm_invalid_api_key` → 引擎基线。
 
@@ -123,3 +131,69 @@ REC_AGENT_LLM_CONFIG_FILE=G:\llm.config.txt
 - [x] 真实 Tool-Calling LLM（保留 mock）+ submit 协议 / 仲裁
 - [x] 曝光 / 商品工具进决策；机会事件埋点；Trace 时间线
 - [ ] 线上小流量实验（有真实行为后再做；清单见 `eval/human_review_checklist.md`）
+
+
+## Personal Agent 第一阶段
+
+新增能力仅在 Python 实现，Java 尚未同步。设计、状态转移、权限与边界见 [第一阶段设计](../docs/personal-agent-第一阶段.md)。默认 Mock 无需 API Key。
+
+完整阅读入口：[文档导航](../docs/README.md) · [使用与接口](../docs/personal-agent-使用与接口.md) · [运行与排查](../docs/personal-agent-运行与排查.md) · [后续路线建议](../docs/personal-agent-后续路线.md)。
+
+| 方法 | 新接口 | 说明 |
+| --- | --- | --- |
+| POST | `/v1/sessions/{session_id}/messages` | 消息、多轮需求、纠正、换批、解释、澄清恢复 |
+| GET | `/v1/users/{user_id}/memories` | 查询本人有效记忆；支持 tenant_id / memory_type / keyword / status |
+| PATCH | `/v1/users/{user_id}/memories/{memory_id}` | 修改 content / expires_at，保留被替代记录 |
+| DELETE | `/v1/users/{user_id}/memories/{memory_id}` | 标记 deleted，后续默认检索排除 |
+| GET | `/v1/runs/{run_id}?user_id=...&tenant_id=t_demo` | 当前状态、阶段数据、问题与事件 Trace |
+
+演示：启动 uvicorn 后，在 `/docs` 调用消息接口（session_id 任取稳定值）：
+
+```json
+{"tenant_id":"t_demo","user_id":"u_noodle_regular","message":"以后别推辣的","message_id":"demo-correction"}
+```
+
+再 GET `/v1/users/u_noodle_regular/memories` 查看返回的 memory_id。下一条消息提供位置：
+
+```json
+{
+  "tenant_id":"t_demo", "user_id":"u_noodle_regular",
+  "message":"今天想吃清淡的", "message_id":"demo-recommendation",
+  "scene": {
+    "scene_id":"demo", "trigger":"refresh", "occurred_at":"2026-12-22T12:00:00Z",
+    "location":{"lng":121.47,"lat":31.23}, "radius_m":3000
+  }
+}
+```
+
+同一 session 继续发「为什么推荐这家」「换一批」；解释含原推荐证据与有效 memory_id，运行事件可对应查看。DELETE 对应 memory_id 后，该条记忆不再进入新上下文；种子硬约束与未过期负反馈独立生效。
+
+新会话发「帮我推荐」会返回 awaiting_user，再发「清淡」并附带 scene 即可恢复同一 run_id；可以在两条消息之间重启服务。客户端重试同一消息请复用 message_id，改变内容时使用新的 ID。
+
+用户主动请求可以在关闭个性化时处理当前需求，不恢复系统主动推送；硬约束、类目关闭仍生效。会话与记忆按 user_id / tenant_id 限定归属。本地 MVP 依赖上游验证身份，未提供登录认证。
+
+验证新增多轮回放：
+
+```bash
+python eval/personal_runner.py
+```
+
+Windows 若 `python` 指向旧环境，可统一使用 `G:\software\anaconda\python.exe` 执行 pytest 与 eval。本轮未实现延后提醒、待确认动作、Java 同步与线上实验。
+
+
+## 第二阶段：会话页面、自然理解与时机个性化
+
+启动后访问 `/` 使用会话和记忆管理页面；原推荐实验台保留在 `/legacy`。详细实现与边界见 [第二阶段说明](../docs/personal-agent-第二阶段.md)。
+
+可以连续尝试「今天想吃清淡的」→「30元以内」→「第二家以前吃过，不喜欢」→「为什么推荐这家」。临时忌口、预算和品类到 UTC+08 次日零点过期；明确长期表达走受控记忆策略。复杂否定或含糊指代先澄清。
+
+右侧可搜索、修改、删除记忆，并设置主动推荐的频次、冷却、允许时段与免打扰。设置由 Policy 实际执行；当前只约束已有主动信号，不创建定时提醒。原个性化授权、类目开关和全局规则继续生效。
+
+新增 `GET /v1/users/{user_id}/sessions`、`GET /v1/sessions/{session_id}/messages`、`GET/PUT /v1/users/{user_id}/delivery-preferences` 与页面配置接口。个人会话现支持模型→工具→观察→继续决策，保留白名单、步数、deadline 和确定性写入校验。
+
+新增质量回归：`python eval/quality_runner.py`，16 组多轮用例，输出约束/记忆/状态检查及调用、工具、token、消息端到端延迟、降级率。会话与推荐的模型调用指标分层保存；不按 Mock 延迟推断线上表现。
+
+
+聊天页面已默认使用 SSE 流式接口：发送后立即显示处理进展，最终回复校验落库后分段显示，推荐卡片随最终结果展示。接口为 `POST /v1/sessions/{session_id}/messages/stream`，与原消息入口使用相同请求体；原 JSON 接口保留。事件为 status / reply_delta / result / error，不透传模型未校验草稿。断线重试复用原 message_id，后台已认领工作继续执行；详情见第二阶段说明的“流式会话反馈”。
+
+前端流解码检查：`node tests/stream_client_check.cjs`（Node 18+，无需安装 npm 依赖）。

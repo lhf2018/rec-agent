@@ -37,27 +37,39 @@ class RecommendationService:
         self.store = store or Store()
         self.policy = Policy(self.settings)
         self.engine = RecommendationEngine(self.catalog, self.settings)
-        self.guard = Guard(self.settings)
+        self.guard = Guard(self.settings, store=self.store)
+        from rec_agent.runtime.state import RunRuntime
+        self.runtime = RunRuntime(self.store)
         self.tools = ToolExecutor(self.catalog, self.engine, store=self.store, settings=self.settings)
         self.loop = AgentLoop(self.tools, self.guard, self.settings)
         self.snapshots = SnapshotBuilder(self.catalog, self.store, self.settings)
         self.feedback_svc = FeedbackService(self.catalog, self.store, self.settings)
 
-    def create_task(self, req: CreateTaskRequest) -> RecommendationResult:
-        key = f"{req.tenant_id}:{req.user_id}:{req.scene.trigger.value}:{req.scene.scene_id}"
-        existing = self.store.get_by_idempotency(key)
-        if existing:
-            fields = set(RecommendationResult.model_fields)
-            return RecommendationResult(**{k: v for k, v in existing.items() if k in fields})
+    def create_task(self, req: CreateTaskRequest, *, context=None) -> RecommendationResult:
+        return self._create_task(req, context=context)
 
-        task_id = self.store.new_task_id()
+    def _create_task(self, req: CreateTaskRequest, *, context=None) -> RecommendationResult:
+        key = f"{req.tenant_id}:{req.user_id}:{req.scene.trigger.value}:{req.scene.scene_id}"
+        # Claim once before any side effects. Concurrent retries see a pending result.
+        with self.store._conn():
+            existing = self.store.get_by_idempotency(key)
+            if existing:
+                fields = set(RecommendationResult.model_fields)
+                return RecommendationResult(**{k: v for k, v in existing.items() if k in fields})
+            task_id = self.store.new_task_id()
+            pending = RecommendationResult(task_id=task_id, status=TaskStatus.pending).model_dump(mode='json')
+            pending['request'] = req.model_dump(mode='json')
+            self.store.save_task(task_id, req.tenant_id, req.user_id, key, 'pending', pending)
         started = utc_now()
-        deadline_at = started + timedelta(milliseconds=self.settings.task_timeout_ms)
-        trace = TraceRecorder(run_id=task_id)
+        deadline_at = (context or {}).get("deadline_at") or started + timedelta(milliseconds=self.settings.task_timeout_ms)
+        self.store.create_run(task_id, req.tenant_id, req.user_id, 'recommendation',
+                              (context or {}).get('message', 'scene recommendation'), deadline_at,
+                              session_id=(context or {}).get('session_id'))
+        trace = TraceRecorder(run_id=task_id, runtime=self.runtime)
         trace.set_meta(deadline_at=to_utc_iso(deadline_at))
         scene_key = f"{req.scene.trigger.value}:{req.scene.scene_id}"
 
-        snapshot = self.snapshots.build(req.user_id, now=started, scene_key=scene_key)
+        snapshot = self.snapshots.build(req.user_id, now=started, scene_key=scene_key, message=(context or {}).get("message", ""))
         if not snapshot or snapshot.tenant_id != req.tenant_id:
             result = RecommendationResult(
                 task_id=task_id,
@@ -67,6 +79,26 @@ class RecommendationService:
             self._persist(task_id, req, key, result, trace)
             return result
 
+        if context:
+            snapshot.user_initiated = True
+            snapshot.current_message = context.get('message', '')
+            snapshot.session_intent = context.get('intent', '')
+            snapshot.excluded_merchants = context.get('excluded_merchants', [])
+            snapshot.hard.dietary_forbid = list(dict.fromkeys(snapshot.hard.dietary_forbid + context.get('temporary_forbid', [])))
+            if context.get('budget_max') is not None:
+                snapshot.hard.budget_max = min(snapshot.hard.budget_max if snapshot.hard.budget_max is not None else float('inf'), context['budget_max'])
+            if not snapshot.allow_personalized:
+                snapshot.preferred_tags = []
+                snapshot.long_term_categories = []
+                snapshot.frequent_merchants = []
+                snapshot.short_term = []
+                snapshot.memory_context = [m for m in snapshot.memory_context if m['memory_type'] == 'constraint']
+                snapshot.used_memory_ids = [m['memory_id'] for m in self.store.list_memories(req.user_id, req.tenant_id, memory_type='constraint')]
+        self.runtime.transition(task_id, 'context_ready', 'snapshot_assembled', phase_data={
+            'memory_ids': snapshot.used_memory_ids, 'message': snapshot.current_message,
+            'context_sources': ['catalog', 'store', 'personal_memory', 'user_message']})
+        self.store.run_event(task_id, 'context', memory_ids=snapshot.used_memory_ids,
+                             session_id=(context or {}).get('session_id'))
         elig = self.policy.check_eligibility(snapshot, req.scene)
         if not elig.ok:
             result = RecommendationResult(
@@ -224,6 +256,18 @@ class RecommendationService:
         else:
             merchants = self._rule_engine_result(engine_out.baseline)
 
+        self.runtime.transition(task_id, 'validating', 'validate_result')
+        used = list(dict.fromkeys([m['memory_id'] for m in snapshot.memory_context
+                if m['memory_type'] in ('constraint', 'preference')] + [m['memory_id'] for m in
+                self.store.list_memories(req.user_id, req.tenant_id, memory_type='constraint')]))
+        for merchant in merchants:
+            merchant.memory_ids = list(dict.fromkeys(merchant.memory_ids + used))
+        invalid_memory = [m for m in merchants if not self.guard.validate_memory_refs(m.memory_ids, snapshot)]
+        if invalid_memory:
+            trace.add_guard({'ok': False, 'errors': ['invalid_memory_reference:' + m.merchant_id for m in invalid_memory]})
+            merchants = [m for m in merchants if m not in invalid_memory]
+            if not merchants:
+                status = TaskStatus.empty
         if merchants and source != "agent":
             evidence = self.guard.build_evidence_index(
                 engine_out.candidates,
@@ -238,6 +282,7 @@ class RecommendationService:
                 evidence,
                 candidate_set_version=engine_out.candidate_set_version,
                 now=utc_now(),
+                snapshot=snapshot,
             )
             merchants = gr.merchants
             trace.add_guard({"ok": gr.ok, "errors": gr.errors, "soft_dropped": gr.soft_dropped})
@@ -340,6 +385,16 @@ class RecommendationService:
         result: RecommendationResult,
         trace: TraceRecorder,
     ) -> None:
+        run = self.store.get_run(task_id)
+        if run and run['state'] not in ('completed', 'degraded', 'failed'):
+            if run['state'] == 'received' and result.status != TaskStatus.failed:
+                self.runtime.transition(task_id, 'context_ready', 'no_context')
+            run = self.store.get_run(task_id)
+            if run['state'] not in ('received', 'validating'):
+                self.runtime.transition(task_id, 'validating', 'finalize')
+            final = 'failed' if result.status == TaskStatus.failed else ('degraded' if result.status == TaskStatus.degraded else 'completed')
+            self.runtime.transition(task_id, final, result.decision_reason_code or result.status.value,
+                                    phase_data={**self.store.get_run(task_id)['phase_data'], 'result': result.model_dump(mode='json')})
         payload = result.model_dump()
         payload["request"] = req.model_dump()
         payload["trace_summary"] = {
@@ -364,7 +419,8 @@ class RecommendationService:
     def get_trace(self, task_id: str) -> dict:
         task = self.store.get_task(task_id)
         steps = self.store.get_steps(task_id)
-        return {"task": task, "steps": steps, "trace_summary": (task or {}).get("trace_summary")}
+        return {"task": task, "steps": steps, "trace_summary": (task or {}).get("trace_summary"),
+                "run": self.store.get_run(task_id), "events": self.store.run_events(task_id)}
 
     def feedback(self, task_id: str, body: FeedbackRequest) -> dict:
         return self.feedback_svc.apply(task_id, body)

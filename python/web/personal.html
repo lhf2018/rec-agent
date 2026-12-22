@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知味 · Personal Agent</title><link rel="stylesheet" href="/static/personal.css"></head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="mark">知</span><span>知味<small>PERSONAL AGENT</small></span></a>
+    <p class="eyebrow">你的日常，慢慢了解。</p>
+    <label class="field-label" for="user">当前演示用户</label><select id="user" aria-label="当前演示用户"></select>
+    <button class="new-session" id="new-session">＋ 开启新对话</button>
+    <div class="section-label">最近对话 <span id="session-count">0</span></div><nav id="sessions" aria-label="历史对话"></nav>
+    <div class="sidebar-footer"><span class="status-dot"></span><span id="mode">正在连接…</span><a href="/legacy">推荐实验台 ↗</a></div>
+  </aside>
+  <main class="workspace">
+    <header class="topbar"><div><span class="overline">陪你做好每一次选择</span><h1>今天，想吃点什么？</h1></div><span class="badge">有记忆 · 可解释</span></header>
+    <div class="scene-strip"><span>⌖</span><span>上海 · 演示位置</span><details><summary>调整位置</summary><label>经度<input id="lng" type="number" step="0.0001" value="121.47"></label><label>纬度<input id="lat" type="number" step="0.0001" value="31.23"></label></details><span id="short-term"></span></div>
+    <section id="messages" class="messages" aria-label="对话消息" aria-live="polite"></section>
+    <div class="composer-area"><div class="quick-actions"><button data-prompt="今天想吃清淡的">今天吃清淡点</button><button data-prompt="30元以内">30 元以内</button><button data-prompt="换一批">换一批</button><button data-prompt="为什么推荐这家">为什么推荐？</button></div>
+      <form id="composer"><textarea id="message" rows="2" maxlength="4000" placeholder="告诉我今天的想法，或说一句「以后别推辣的」…" aria-label="输入消息" required></textarea><button id="send" type="submit">发送 ↑</button></form>
+      <div class="composer-note"><span id="chat-status">临时需求仅在当前会话有效；明确偏好可随时管理。</span><button id="retry" hidden>重试本条</button></div>
+    </div>
+  </main>
+  <aside class="inspector"><div class="panel-heading"><span class="overline">你掌握决定权</span><h2>我的偏好与约定</h2><p>每条记忆都有来处，也可以改变。</p></div>
+    <div class="panel-tabs" role="tablist"><button id="tab-memory" role="tab" aria-selected="true">个人记忆 <span id="memory-count">0</span></button><button id="tab-timing" role="tab" aria-selected="false">推荐时机</button></div>
+    <section id="memory-panel"><div class="memory-filters"><input id="memory-search" placeholder="搜索记忆…" aria-label="搜索记忆"><select id="memory-type" aria-label="记忆类型"><option value="">全部类型</option><option value="constraint">约束</option><option value="preference">偏好</option><option value="instruction">约定</option><option value="episodic">事件</option></select></div><div id="memories"></div><button id="refresh-memories" class="text-button">↻ 刷新记忆</button></section>
+    <section id="timing-panel" hidden><p class="hint">设置主动触发的推荐时段，不影响你的即时提问。全局授权与免打扰仍然生效。</p><form id="timing-form">
+      <label class="toggle"><span>接收主动推荐</span><input id="timing-enabled" type="checkbox" checked></label>
+      <label>时区<select id="timing-offset"><option value="480">UTC+08:00 · 上海</option><option value="0">UTC+00:00</option><option value="540">UTC+09:00</option><option value="-480">UTC−08:00</option></select></label>
+      <label>滚动 24 小时内最多次数<input id="timing-cap" type="number" min="1" max="10" value="10" required></label>
+      <label>两次推荐至少间隔（分钟）<input id="timing-cooldown" type="number" min="0" max="10080" value="0" required></label>
+      <label>允许推荐时段（留空不限）</label><div class="hour-row"><input id="preferred-start" type="number" min="0" max="23" placeholder="起始小时" aria-label="推荐起始小时"><span>至</span><input id="preferred-end" type="number" min="1" max="24" placeholder="结束小时" aria-label="推荐结束小时"></div>
+      <label>免打扰时段（留空不增加）</label><div class="hour-row"><input id="quiet-start" type="number" min="0" max="23" placeholder="起始小时" aria-label="免打扰起始小时"><span>至</span><input id="quiet-end" type="number" min="1" max="24" placeholder="结束小时" aria-label="免打扰结束小时"></div>
+      <button type="submit" class="primary" id="save-timing">保存时机设置</button><p id="timing-status" class="hint" role="status"></p><p class="hint">可说「工作时不要打扰」「午饭前推荐」「每天最多两次」。当前不创建定时提醒。</p>
+    </form></section>
+    <div class="privacy-note">◇ 记忆由你管理<br><span>删除后不再用于新推荐；历史对话与种子约束独立保留。本地演示使用声明身份。</span></div>
+  </aside>
+</div>
+<dialog id="memory-dialog"><form id="edit-form"><h2>调整这条记忆</h2><label>内容<textarea id="edit-value" rows="3" required></textarea></label><p class="hint">多项内容用逗号分隔；修改会保留旧版本供追溯。</p><label>有效期（本地时间，留空永久）<input id="edit-expiry" type="datetime-local"></label><p id="edit-error" class="error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-edit">取消</button><button type="submit" class="primary">保存修改</button></div></form></dialog>
+<dialog id="evidence-dialog"><h2>这次选择的依据</h2><div id="evidence-content"></div><button id="close-evidence" class="primary">知道了</button></dialog>
+<script src="/static/stream.js"></script><script src="/static/personal.js"></script>
+</body></html>

@@ -223,6 +223,10 @@ class RecommendationEngine:
                 reason = "closed"
             elif cand.distance_m > radius or cand.distance_m > m.delivery_radius_m:
                 reason = "out_of_range"
+            elif m.category in snapshot.category_opt_out or '*' in snapshot.category_opt_out:
+                reason = "category_opt_out"
+            elif mid in snapshot.excluded_merchants:
+                reason = "already_shown"
             elif mid in hard.blocked_merchants:
                 reason = "blocked"
             elif mid in hard.not_interested_merchants:
@@ -263,6 +267,8 @@ class RecommendationEngine:
 
         def score(c: CandidateMerchant) -> float:
             s = c.score * 10
+            if snapshot.session_intent and (snapshot.session_intent in c.tags or snapshot.session_intent == c.category):
+                s += 100
             if c.merchant_id in snapshot.frequent_merchants:
                 s += 8
             if c.category in snapshot.long_term_categories:
