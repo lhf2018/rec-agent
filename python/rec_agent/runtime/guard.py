@@ -225,6 +225,7 @@ class Guard:
                     reason=m.reason,
                     evidence_ids=m.evidence_ids,
                     memory_ids=m.memory_ids,
+                    score_details=cand.score_details,
                     products=products,
                 )
             )

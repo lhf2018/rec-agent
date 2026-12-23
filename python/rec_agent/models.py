@@ -130,12 +130,16 @@ class UserSnapshot(BaseModel):
     category_opt_out: list[str] = Field(default_factory=list)
     memory_context: list[dict[str, Any]] = Field(default_factory=list)
     used_memory_ids: list[str] = Field(default_factory=list)
+    constraint_memory_ids: list[str] = Field(default_factory=list)
     current_message: str = ""
     session_intent: str = ""
     delivery_preferences: dict[str, Any] = Field(default_factory=dict)
     delivery_preferences_explicit: bool = False
     user_initiated: bool = False
     excluded_merchants: list[str] = Field(default_factory=list)
+    learned_preferences: list[dict[str, Any]] = Field(default_factory=list)
+    behavior_history: list[dict[str, Any]] = Field(default_factory=list)
+    learned_personalization: bool = False
     # Seed-only conversion markers (static). Runtime delivery/scene live in runtime.
     recent_conversions: list[str] = Field(default_factory=list)
     runtime: RuntimeSignals = Field(default_factory=RuntimeSignals)
@@ -165,6 +169,7 @@ class CandidateMerchant(BaseModel):
     provenance: str = "primary"
     observed_at: str = ""
     expires_at: str = ""
+    score_details: dict[str, Any] = Field(default_factory=dict)
 
 
 class DroppedItem(BaseModel):
@@ -201,6 +206,7 @@ class RecommendedMerchant(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
     memory_ids: list[str] = Field(default_factory=list)
     products: list[RecommendedProduct] = Field(default_factory=list)
+    score_details: dict[str, Any] = Field(default_factory=dict)
 
 
 class RecommendationResult(BaseModel):
@@ -226,6 +232,13 @@ class FeedbackRequest(BaseModel):
     event_type: str
     merchant_id: str | None = None
     event_time: str | None = None
+    user_id: str | None = None
+    tenant_id: str | None = None
+    product_id: str | None = None
+    idempotency_key: str | None = None
+    metadata: dict = Field(default_factory=dict)
+    context: dict = Field(default_factory=dict)
+    learn: bool = True
 
 
 class MessageRequest(BaseModel):

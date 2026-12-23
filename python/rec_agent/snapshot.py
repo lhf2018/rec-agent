@@ -108,6 +108,7 @@ class SnapshotBuilder:
             snap.delivery_preferences = preferences_from_memories(memories)
             snap.delivery_preferences_explicit = any(m['content']['key'] == 'delivery_preferences' for m in memories)
             snap.memory_context = select_context(memories, message)
+            snap.constraint_memory_ids = [m['memory_id'] for m in memories if m['memory_type'] == 'constraint']
             snap.used_memory_ids = list(dict.fromkeys([m['memory_id'] for m in memories if m['memory_type'] == 'constraint'] + [m['memory_id'] for m in snap.memory_context]))
             for m in snap.memory_context:
                 if m['memory_type'] == 'preference':
@@ -116,4 +117,19 @@ class SnapshotBuilder:
         snap.current_message = message
         snap.runtime = runtime
         snap.built_at = to_utc_iso(clock)
+        if self.store and self.settings.enable_behavior_learning:
+            from rec_agent.behavior import BehaviorService
+            from rec_agent.profile import ProfileService
+            behavior = BehaviorService(self.catalog, self.store, self.settings, clock=lambda: clock)
+            privacy = behavior.settings_for(user_id, snap.tenant_id)
+            snap.learned_personalization = (privacy.personalization_enabled and snap.allow_personalized
+                                            and self.settings.enable_personalization)
+            if not privacy.personalization_enabled:
+                snap.allow_personalized = False
+                snap.preferred_tags, snap.long_term_categories, snap.frequent_merchants = [], [], []
+                snap.short_term = []
+                snap.memory_context = [m for m in snap.memory_context if m['memory_type'] == 'constraint']
+            if snap.learned_personalization:
+                snap.learned_preferences = ProfileService(behavior).rebuild(user_id, snap.tenant_id, now=clock)
+                snap.behavior_history = behavior.events(user_id, snap.tenant_id, active_only=True)
         return snap

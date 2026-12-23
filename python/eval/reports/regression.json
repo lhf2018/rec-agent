@@ -1,0 +1,86 @@
+[
+  {
+    "command": [
+      "G:\\software\\anaconda\\python.exe",
+      "-m",
+      "pytest",
+      "-q"
+    ],
+    "exit_code": 0,
+    "duration_s": 33.098,
+    "stdout": "........................................................................ [ 46%]\n........................................................................ [ 92%]\n............                                                             [100%]\n============================== warnings summary ===============================\ntests/test_streaming.py::test_real_http_first_frame_is_not_buffered\n  C:\\Users\\Administrator\\AppData\\Roaming\\Python\\Python310\\site-packages\\websockets\\legacy\\__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions\n    warnings.warn(  # deprecated in 14.0 - 2024-11-09\n\ntests/test_streaming.py::test_real_http_first_frame_is_not_buffered\n  C:\\Users\\Administrator\\AppData\\Roaming\\Python\\Python310\\site-packages\\uvicorn\\protocols\\websockets\\websockets_impl.py:16: DeprecationWarning: websockets.server.WebSocketServerProtocol is deprecated\n    from websockets.server import WebSocketServerProtocol\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n156 passed, 2 warnings in 32.46s\n",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "G:\\software\\anaconda\\python.exe",
+      "eval/runner.py"
+    ],
+    "exit_code": 0,
+    "duration_s": 8.181,
+    "stdout": "{\n  \"passed\": 19,\n  \"total\": 19,\n  \"rows\": [\n    {\n      \"case\": \"noodle_regular\",\n      \"arm\": \"engine\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_salad_1\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"noodle_regular\",\n      \"arm\": \"rule_rerank\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_salad_1\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"noodle_regular\",\n      \"arm\": \"direct\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_salad_1\"\n      ],\n      \"model_calls\": 1,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"noodle_regular\",\n      \"arm\": \"react\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_salad_1\"\n      ],\n      \"model_calls\": 3,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"dietary\",\n      \"arm\": \"engine\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_burger_hot\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"dietary\",\n      \"arm\": \"rule_rerank\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_burger_hot\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"dietary\",\n      \"arm\": \"direct\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_burger_hot\"\n      ],\n      \"model_calls\": 1,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"budget\",\n      \"arm\": \"engine\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_blocked_demo\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"budget\",\n      \"arm\": \"rule_rerank\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_blocked_demo\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"newcomer\",\n      \"arm\": \"engine\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_expensive_1\",\n        \"m_burger_hot\",\n        \"m_noodle_1\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"newcomer\",\n      \"arm\": \"rule_rerank\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_expensive_1\",\n        \"m_burger_hot\",\n        \"m_noodle_1\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"conflict\",\n      \"arm\": \"engine\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_burger_hot\",\n        \"m_noodle_1\",\n        \"m_noodle_2\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"conflict\",\n      \"arm\": \"rule_rerank\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"conflict\",\n      \"arm\": \"react\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\"\n      ],\n      \"model_calls\": 4,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": true,\n      \"quality_gain\": true,\n      \"beats_rule_rerank\": false\n    },\n    {\n      \"case\": \"opt_out\",\n      \"arm\": \"engine\",\n      \"status\": \"skipped\",\n      \"merchants\": [],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"conflict_direct_soft\",\n      \"arm\": \"engine\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_salad_1\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"conflict_direct_soft\",\n      \"arm\": \"direct\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_salad_1\"\n      ],\n      \"model_calls\": 1,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"dietary_react_tools\",\n      \"arm\": \"engine\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_burger_hot\"\n      ],\n      \"model_calls\": 0,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    },\n    {\n      \"case\": \"dietary_react_tools\",\n      \"arm\": \"react\",\n      \"status\": \"succeeded\",\n      \"merchants\": [\n        \"m_noodle_1\",\n        \"m_noodle_2\",\n        \"m_burger_hot\"\n      ],\n      \"model_calls\": 3,\n      \"pass\": true,\n      \"notes\": [],\n      \"selection_change\": null,\n      \"quality_gain\": null,\n      \"beats_rule_rerank\": null\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "G:\\software\\anaconda\\python.exe",
+      "eval/personal_runner.py"
+    ],
+    "exit_code": 0,
+    "duration_s": 2.431,
+    "stdout": "{\n  \"passed\": 4,\n  \"total\": 4,\n  \"rows\": [\n    {\n      \"case\": \"explicit_constraint\",\n      \"passed\": true,\n      \"recommendations\": 2,\n      \"active_memories\": 1\n    },\n    {\n      \"case\": \"preference_replaces_inference\",\n      \"passed\": true,\n      \"recommendations\": 1,\n      \"active_memories\": 1\n    },\n    {\n      \"case\": \"clarification_resume\",\n      \"passed\": true,\n      \"recommendations\": 1,\n      \"active_memories\": 0\n    },\n    {\n      \"case\": \"click_is_event\",\n      \"passed\": true,\n      \"recommendations\": 1,\n      \"active_memories\": 1\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "G:\\software\\anaconda\\python.exe",
+      "eval/quality_runner.py"
+    ],
+    "exit_code": 0,
+    "duration_s": 7.948,
+    "stdout": "{\n  \"passed\": 16,\n  \"total\": 16,\n  \"mode\": \"mock\",\n  \"metrics\": {\n    \"turns\": 28,\n    \"model_calls\": 0,\n    \"tool_calls\": 40,\n    \"total_tokens\": 0,\n    \"fallback_rate\": 0.0,\n    \"latency_p50_ms\": 177.41,\n    \"latency_p95_ms\": 210.32,\n    \"latency_scope\": \"end_to_end_message_with_recommendation\",\n    \"model_call_scope\": \"conversation_planner; recommendation calls are in nested metrics\",\n    \"cost_note\": \"Mock tokens and paid cost are zero; live price is not estimated.\"\n  },\n  \"rows\": [\n    {\n      \"case\": \"temporary_spice\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 2\n    },\n    {\n      \"case\": \"permanent_spice\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 3\n    },\n    {\n      \"case\": \"budget_refinement\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 2\n    },\n    {\n      \"case\": \"cheaper\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 2\n    },\n    {\n      \"case\": \"explicit_preference\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 2\n    },\n    {\n      \"case\": \"ambiguous_negation\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 1\n    },\n    {\n      \"case\": \"ambiguous_condition\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 1\n    },\n    {\n      \"case\": \"clarification\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 2\n    },\n    {\n      \"case\": \"ordinal_dislike\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 2\n    },\n    {\n      \"case\": \"ambiguous_merchant\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 2\n    },\n    {\n      \"case\": \"refresh\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 2\n    },\n    {\n      \"case\": \"timing_quiet\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 1\n    },\n    {\n      \"case\": \"timing_preferred\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 1\n    },\n    {\n      \"case\": \"timing_cap\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 1\n    },\n    {\n      \"case\": \"multiple_constraints\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 2\n    },\n    {\n      \"case\": \"allergy\",\n      \"passed\": true,\n      \"errors\": [],\n      \"turns\": 2\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "G:\\software\\anaconda\\python.exe",
+      "eval/smoke_llm.py"
+    ],
+    "exit_code": 0,
+    "duration_s": 1.423,
+    "stdout": "Using FakeOpenAI at http://127.0.0.1:5062/v1\n{\"user_id\": \"u_noodle_regular\", \"force\": \"DIRECT\", \"status\": \"succeeded\", \"route_mode\": \"DIRECT\", \"source\": \"agent\", \"fallback_reason\": null, \"merchant_ids\": [\"m_noodle_1\", \"m_noodle_2\", \"m_salad_1\"], \"reasons\": [\"模型选择，距离约 0 米，人均约 28 元\", \"模型选择，距离约 220 米，人均约 32 元\", \"模型选择，距离约 293 米，人均约 36 元\"], \"model_calls\": 2, \"opportunity_score\": 0.7, \"use_mock_llm\": false, \"self_score\": 0.86, \"tools\": [\"submit_recommendation\"], \"ok\": true, \"trace_errors\": []}\n{\"user_id\": \"u_conflict\", \"force\": \"REACT\", \"status\": \"succeeded\", \"route_mode\": \"REACT\", \"source\": \"agent\", \"fallback_reason\": null, \"merchant_ids\": [\"m_noodle_1\", \"m_noodle_2\"], \"reasons\": [\"模型选择，距离约 0 米，人均约 28 元\", \"模型选择，距离约 220 米，人均约 32 元\"], \"model_calls\": 3, \"opportunity_score\": 0.8104, \"use_mock_llm\": false, \"self_score\": 0.9, \"tools\": [\"get_exposure_history\", \"get_product_detail\", \"submit_recommendation\"], \"ok\": true, \"trace_errors\": []}\n{\"passed\": 2, \"total\": 2, \"failed\": []}\n",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "node",
+      "tests/stream_client_check.cjs"
+    ],
+    "exit_code": 0,
+    "duration_s": 0.114,
+    "stdout": "SSE_CLIENT_CHECK_PASS: split UTF-8, emoji, CRLF, heartbeat, terminal result, incomplete/error and HTTP errors\n",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "node",
+      "--check",
+      "web/personal.js"
+    ],
+    "exit_code": 0,
+    "duration_s": 0.08,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "node",
+      "--check",
+      "web/profile.js"
+    ],
+    "exit_code": 0,
+    "duration_s": 0.075,
+    "stdout": "",
+    "stderr": ""
+  }
+]

@@ -15,6 +15,8 @@ class PersonalToolGateway:
     def execute(self, name, args):
         self.calls += 1
         run = self.store.get_run(self.run_id)
+        if not run or run['user_id'] != self.user_id or run['tenant_id'] != self.tenant_id:
+            return {'ok': False, 'reason': 'run_owner_mismatch'}
         budget = DeadlineBudget(run['deadline_at'], self.service.settings)
         error = ToolRegistry().validate_args(name, args)
         if name not in PERSONAL_TOOLS:
@@ -28,7 +30,13 @@ class PersonalToolGateway:
             return {'ok': False, 'reason': error}
         if run['state'] != 'tool_pending':
             self.service.runtime.transition(self.run_id, 'tool_pending', 'tool:' + name)
-        if name == 'search_memory':
+        from rec_agent.profile_tools import PROFILE_TOOLS, execute_profile
+        if name in PROFILE_TOOLS:
+            try:
+                result = execute_profile(self, name, args)
+            except (ValueError, PermissionError, TypeError):
+                result = {'ok': False, 'reason': 'invalid_profile_operation'}
+        elif name == 'search_memory':
             from rec_agent.memory import select_context
             memories = self.store.list_memories(self.user_id, self.tenant_id, **args)
             result = {'ok': True, 'memories': select_context(memories, self.message)}

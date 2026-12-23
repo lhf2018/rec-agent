@@ -1,0 +1,11 @@
+[
+  {"id":"stable","name":"偏好稳定","category":"面食"},
+  {"id":"explorer","name":"喜欢尝鲜","category":"轻食","novelty":2.8},
+  {"id":"budget","name":"价格敏感","category":"面食","price_sensitive":true},
+  {"id":"repeat","name":"重复购买","category":"面食","repeat":2.5},
+  {"id":"changing","name":"兴趣逐渐变化","category":"香锅","later_category":"轻食"},
+  {"id":"context","name":"工作日周末不同","category":"面食","weekend_category":"汉堡"},
+  {"id":"correcting","name":"经常纠正","category":"轻食","correct":true},
+  {"id":"sparse","name":"冷启动稀疏","category":"面食","sparse":true},
+  {"id":"outlier","name":"偶尔反常","category":"面食","outlier":true}
+]

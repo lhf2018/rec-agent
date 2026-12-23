@@ -1,5 +1,7 @@
 # API 参考
 
+第三阶段新增接口见本文末尾“持续学习与画像”，完整事件语义见[用户行为事件模型](./用户行为事件模型.md)。旧接口继续兼容。
+
 本文对应当前 Python 实现。默认地址 `http://127.0.0.1:8000`；交互文档 `/docs`，机器可读 schema `/openapi.json`。可复制的业务流程见 [使用与接口](./personal-agent-使用与接口.md)，SSE 接入见 [流式协议](./流式协议.md)。
 
 ## 1. 通用约定与身份
@@ -8,7 +10,38 @@
 
 `tenant_id` / `user_id` 是本地 MVP 接受的身份声明，尚未接入登录认证。个人会话、记忆、运行等接口限制对象归属，但不能阻止调用者冒充另一个合法 user_id。原任务读取、Trace 和反馈也没有统一的认证层；当前不应直接暴露公网。
 
-路径中 `{id}` 均使用真实返回值替换；示例 ID 不是可调用资源。不存在分页、通用任务取消、恢复任意运行或定时提醒接口，不要从数据模型推断这些接口已存在。
+路径中 `{id}` 均使用真实返回值替换；示例 ID 不是可调用资源。已有下述专用午餐计划与后台调度；不存在分页、通用任务取消、恢复任意运行或通用提醒接口，不要从数据模型推断这些接口已存在。
+
+## 持久午餐计划（第四阶段）
+
+所有接口以路径用户和 query `tenant_id=t_demo` 绑定归属；不存在或归属不符返回 404。尚未接入登录身份，不能据此视为生产认证。
+
+| 方法 | 路径 | 行为 |
+| --- | --- | --- |
+| POST | `/v1/users/{user_id}/plans` | 创建工作日午餐计划；request_id 在当前 owner 内幂等 |
+| GET | `/v1/users/{user_id}/plans` | 返回 `{plans:[...]}`，含全部计划与执行时段 |
+| GET | `/v1/users/{user_id}/plans/{plan_id}` | 详情、执行结果、事件、消费证据回顾 |
+| POST | `/v1/users/{user_id}/plans/{plan_id}/actions` | `{action:pause|resume|cancel}`；终态不可重新启动 |
+
+创建示例：
+
+```json
+{
+  "request_id": "lunch-plan-001",
+  "days": 5,
+  "budget_max": 30,
+  "local_time": "11:30",
+  "utc_offset_minutes": 480,
+  "avoid_repeat_category": true,
+  "location": {"lng": 121.47, "lat": 31.23}
+}
+```
+
+days 为 1–30，budget_max 为有限正数且不超过 10000，local_time 必须 HH:MM，时区为 -720 至 840 分钟固定 UTC 偏移；可选 start_date 为计划时区日期，首次创建时不得早于今天或晚于今天后 366 天。重试原 request_id 返回原计划（即使 start_date 已过去），改变参数返回 422，需使用新 request_id。
+
+计划状态 active/paused/completed/cancelled；时段状态 pending/running/delivered/skipped/missed/needs_review/cancelled。详情的 `data` 为计划约束，`occurrences[].result` 为关联推荐结果，`events` 为追加运行事件，`summary` 含 confirmed_consumptions、confirmed_amount、over_budget_count、unknown_slots、evidence_event_ids。完成指全部时段已结算，不保证每次交付或真实消费。
+
+专用计划不绕过主动推荐政策，结果仅保存在应用内，没有外部推送。完整超时、恢复、品类与消费语义见[第四阶段说明](./personal-agent-第四阶段.md)。
 
 ## 2. 路由清单
 
@@ -266,7 +299,7 @@ flowchart TD
     GUARD --> OUT[可交付结果或明确的空/拒绝结果]
 ```
 
-preferred_hours 是额外允许范围，不会覆盖 quiet_hours 或全局免打扰；图中也没有“时间到自动唤醒”的调度节点，因为当前未实现后台定时提醒。
+preferred_hours 是额外允许范围，不会覆盖 quiet_hours 或全局免打扰；该图描述场景信号的处理，不包含调度。第四阶段专用午餐计划会由后台唤醒，再经过相同主动时机规则；单独保存时机设置不会创建计划。
 
 ## 9. 运行、存活与页面配置
 
@@ -291,3 +324,42 @@ GET `/v1/client-config` 返回 mode=mock/live、model、users（user_id / city�
 | SSE 开始后出错 | 200 + error 事件 | 不把此前 delta 认作完整结果；按原消息编号恢复查询 |
 
 未捕获的意外异常仍可能返回 500 或使运行停在中间状态；当前没有所有错误都转成终态的全局恢复器。客户端必须分别处理 HTTP 错误、SSE 错误、业务降级与 awaiting_user。
+
+
+## 持续学习与画像（第三阶段）
+
+所有新用户接口以路径 user_id + query tenant_id=t_demo 校验 Catalog 归属。关联对象必须归属于同一 owner。当前仍是声明身份，不是生产认证。
+
+|方法|路径|请求/返回|
+|---|---|---|
+|POST|/v1/user-events|UserEvent；返回 ok / duplicate / event|
+|GET|/v1/users/{uid}/events|query start/end/event_type；返回 events，包括撤销控制记录|
+|GET|/v1/users/{uid}/profile|preferences、explicit_memories、seeded、summary、settings、unknown_dimensions、changes|
+|POST|/v1/users/{uid}/profile/rebuild|重放当前owner；返回当前完整画像；学习关闭则冻结推断|
+|GET|/v1/users/{uid}/preferences/{pid}/evidence|preference、explanation、真实events、confidence_note|
+|POST|/v1/users/{uid}/preferences/{pid}|action=confirm/reject/delete/correct/relearn；correct另传value|
+|GET|/v1/users/{uid}/learning-settings|learning_enabled、personalization_enabled|
+|PUT|/v1/users/{uid}/learning-settings|完整两个布尔开关，立即用于新请求|
+|DELETE|/v1/users/{uid}/learning-data|必须confirm=true；raw_events=false清画像，true清事件及关联副本|
+|GET|/v1/users/{uid}/consumption-summary|query start/end；count/total_amount/average_amount/lunch_count/lunch_average/event_refs|
+
+确认判断示例：`POST /v1/users/u_newcomer/preferences/实际pid?tenant_id=t_demo`，body `{"action":"confirm"}`。否定与删除分别传reject、delete；修改示例`{"action":"correct","value":"轻食"}`，值受实际catalog词表校验。恢复受抑制判断传relearn，不会自动清除其他场景条目的独立控制。
+
+关闭学习但继续使用旧画像：
+
+```http
+PUT /v1/users/u_newcomer/learning-settings?tenant_id=t_demo
+Content-Type: application/json
+
+{"learning_enabled":false,"personalization_enabled":true}
+```
+
+清除画像：`DELETE /v1/users/u_newcomer/learning-data?tenant_id=t_demo&confirm=true&raw_events=false`。清除原事件改为raw_events=true。没有confirm=true返回422。返回`{"ok":true,"raw_events_deleted":false,"suppression_retained":true}`，字段按实际操作变化。
+
+事件幂等键与内容冲突、非法金额/商品/时间/目标返回422；归属不匹配返回404，避免暴露他人对象是否存在。旧feedback接口继续使用400错误语义，并新增支持全部统一事件；可选body user_id/tenant_id会与任务核验，旧调用缺省时从任务推导。
+
+推荐商家新增score_details，各得分及applied来自实际Runtime；metrics新增personalization_enabled、personalization_applied。画像中的display_value为人类可读标签，value仍为稳定业务值。旧返回字段保留。Trace里新增personalization_decision，不将检索记忆自动解释成排序因果。
+
+消费汇总仅统计有效consume并按决策链去重；选择、曝光、订单不会计为消费。学习关闭时的手动消费仍可查事实汇总，不进入画像。空金额样本的average_amount/lunch_average为null，不返回虚构的0元习惯。
+
+当前事件接口没有分页；清理不删除历史任务、Trace、聊天与交付计数。接口不是全数据遗忘机制，完整边界见[画像与记忆](./个人画像与记忆体系.md)。

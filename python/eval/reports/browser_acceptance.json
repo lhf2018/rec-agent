@@ -1,0 +1,24 @@
+{
+  "passed": true,
+  "checks": [
+    "新用户SSE推荐、选择/收藏/确认消费区分",
+    "画像、真实证据、足迹和7天/此前23天变化",
+    "否定推断后，刷新、全量重建和服务重启均不恢复",
+    "个性化真实参与主链路排序，页面展示分项与依据",
+    "关闭学习后冻结画像；关闭个性化后回退原排序",
+    "多轮、换批、明确约束、记忆和推荐解释回归",
+    "390px移动端无水平溢出且画像足迹可操作"
+  ],
+  "screenshots": [
+    "01-recommendation-actions.png",
+    "02-profile-center.png",
+    "03-preference-evidence.png",
+    "04-behavior-history.png",
+    "05-interest-changes.png",
+    "06-user-correction.png",
+    "07-personalized-explanation.png",
+    "08-privacy-settings.png",
+    "09-mobile-history.png"
+  ],
+  "console_errors": []
+}

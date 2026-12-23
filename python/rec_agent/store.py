@@ -38,6 +38,10 @@ class Store(PersonalStoreMixin):
         self._local = threading.local()
         self._init()
         self.init_personal()
+        from rec_agent.behavior import migrate
+        migrate(self)
+        from rec_agent.plans import migrate as migrate_plans
+        migrate_plans(self)
 
     @contextmanager
     def _conn(self):

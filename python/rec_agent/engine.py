@@ -45,6 +45,8 @@ class RecommendationEngine:
         recalled = self._merge_recalls(snapshot, scene, radius)
         kept, dropped, stats = self._hard_filter(recalled, snapshot, scene, radius)
         ranked = self._rank(kept, snapshot, scene)
+        from rec_agent.personalization import rerank
+        ranked = rerank(ranked, snapshot, self.settings)
         ranked = self._diversity_cap_pool(ranked)
         candidates = ranked[: self.settings.candidate_limit]
         for i, c in enumerate(candidates):

@@ -1,6 +1,9 @@
 ﻿from __future__ import annotations
 
 from pathlib import Path
+from contextlib import asynccontextmanager
+import asyncio
+import logging
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
@@ -12,7 +15,29 @@ from rec_agent.memory import MemoryPolicy
 from rec_agent.timing import DeliveryPreferences
 from rec_agent.service import RecommendationService
 
-app = FastAPI(title="rec-agent", version="0.1.0")
+@asynccontextmanager
+async def lifespan(app):
+    async def run_plans():
+        from rec_agent.plans import PlanService
+        while True:
+            try:
+                await asyncio.to_thread(PlanService(service).tick)
+            except Exception:
+                logging.getLogger(__name__).error('personal plan scheduler tick failed')
+            await asyncio.sleep(service.settings.plan_poll_seconds)
+    task = asyncio.create_task(run_plans()) if service.settings.enable_plan_scheduler else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+
+app = FastAPI(title="rec-agent", version="0.1.0", lifespan=lifespan)
 service = RecommendationService()
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -149,6 +174,29 @@ def memory_owner(user_id, tenant_id):
         raise HTTPException(404, 'user not found')
 
 
+from rec_agent.plans import PlanService, LunchPlanRequest, PlanAction
+
+
+@app.get('/v1/users/{user_id}/plans')
+def user_plans(user_id: str, tenant_id: str = 't_demo'):
+    return {'plans': profile_call(PlanService(service).list, user_id, tenant_id)}
+
+
+@app.post('/v1/users/{user_id}/plans')
+def create_plan(user_id: str, body: LunchPlanRequest, tenant_id: str = 't_demo'):
+    return profile_call(PlanService(service).create, user_id, tenant_id, body)
+
+
+@app.get('/v1/users/{user_id}/plans/{plan_id}')
+def get_plan(user_id: str, plan_id: str, tenant_id: str = 't_demo'):
+    return profile_call(PlanService(service).get, user_id, tenant_id, plan_id)
+
+
+@app.post('/v1/users/{user_id}/plans/{plan_id}/actions')
+def plan_action(user_id: str, plan_id: str, body: PlanAction, tenant_id: str = 't_demo'):
+    return profile_call(PlanService(service).act, user_id, tenant_id, plan_id, body.action)
+
+
 @app.get('/v1/users/{user_id}/memories')
 def memories(user_id: str, tenant_id: str = 't_demo', memory_type: str | None = None,
              keyword: str | None = None, status: str = 'active'):
@@ -188,3 +236,72 @@ def get_run(run_id: str, user_id: str, tenant_id: str = 't_demo'):
     if not run or run['user_id'] != user_id or run['tenant_id'] != tenant_id:
         raise HTTPException(404, 'run not found')
     return {'run': run, 'events': service.store.run_events(run_id)}
+
+
+from rec_agent.behavior import UserEvent, LearningSettings, PreferenceAction
+
+
+def profile_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except PermissionError as exc:
+        raise HTTPException(404, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@app.post('/v1/user-events')
+def record_user_event(body: UserEvent):
+    return profile_call(service.behavior.record, body)
+
+
+@app.get('/v1/users/{user_id}/events')
+def user_events(user_id: str, tenant_id: str = 't_demo', start: str | None = None,
+                end: str | None = None, event_type: str | None = None):
+    from rec_agent.timeutil import to_utc
+    if any(v is not None and to_utc(v) is None for v in (start, end)):
+        raise HTTPException(422, 'invalid_time_range')
+    return {'events': profile_call(service.behavior.events, user_id, tenant_id, start=start, end=end, event_type=event_type)}
+
+
+@app.get('/v1/users/{user_id}/profile')
+def user_profile(user_id: str, tenant_id: str = 't_demo'):
+    return profile_call(service.profiles.get, user_id, tenant_id)
+
+
+@app.post('/v1/users/{user_id}/profile/rebuild')
+def rebuild_profile(user_id: str, tenant_id: str = 't_demo'):
+    profile_call(service.profiles.rebuild, user_id, tenant_id)
+    return user_profile(user_id, tenant_id)
+
+
+@app.get('/v1/users/{user_id}/preferences/{preference_id}/evidence')
+def preference_evidence(user_id: str, preference_id: str, tenant_id: str = 't_demo'):
+    return profile_call(service.profiles.evidence, user_id, tenant_id, preference_id)
+
+
+@app.post('/v1/users/{user_id}/preferences/{preference_id}')
+def preference_action(user_id: str, preference_id: str, body: PreferenceAction, tenant_id: str = 't_demo'):
+    return profile_call(service.profiles.act, user_id, tenant_id, preference_id, body.action, body.value)
+
+
+@app.get('/v1/users/{user_id}/learning-settings')
+def learning_settings(user_id: str, tenant_id: str = 't_demo'):
+    return profile_call(service.behavior.settings_for, user_id, tenant_id).model_dump()
+
+
+@app.put('/v1/users/{user_id}/learning-settings')
+def set_learning_settings(user_id: str, body: LearningSettings, tenant_id: str = 't_demo'):
+    return profile_call(service.behavior.set_settings, user_id, tenant_id, body)
+
+
+@app.delete('/v1/users/{user_id}/learning-data')
+def clear_learning(user_id: str, tenant_id: str = 't_demo', raw_events: bool = False, confirm: bool = False):
+    if not confirm:
+        raise HTTPException(422, 'explicit_confirmation_required')
+    return profile_call(service.profiles.clear, user_id, tenant_id, raw=raw_events)
+
+
+@app.get('/v1/users/{user_id}/consumption-summary')
+def consumption_summary(user_id: str, tenant_id: str = 't_demo', start: str | None = None, end: str | None = None):
+    return profile_call(service.profiles.consumption, user_id, tenant_id, start, end)

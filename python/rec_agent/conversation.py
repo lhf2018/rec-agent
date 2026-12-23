@@ -70,6 +70,10 @@ class ConversationService:
         with self.store._conn() as c:
             if c.execute('SELECT 1 FROM messages WHERE message_id=?', (mid,)).fetchone():
                 raise ValueError('message_id_conflict')
+        from rec_agent.plans import PlanService
+        plan_response = PlanService(self.svc).handle_message(sid, req, mid)
+        if plan_response is not None:
+            return plan_response
         parsed = interpret(req.message, task=self.svc.get_task(req.task_id or session.get('task_id')))
         saved_expiry = to_utc(session.get('intent_expires_at'))
         if saved_expiry and saved_expiry <= utc_now():
@@ -142,8 +146,14 @@ class ConversationService:
         self.store.run_event(rid, 'user_intent', intent=intent, message_id=mid,
                              memory_updates=writes, short_term_expires_at=session.get('intent_expires_at'))
         answer, result = '', None
+        from rec_agent.profile_tools import plan_profile, render_profile
+        profile_plan = plan_profile(self.svc, req.user_id, req.tenant_id, req.message, task)
         if self.store.get_run(rid)['state'] == 'awaiting_user':
             answer = self.store.get_run(rid)['pending'][0]
+        elif profile_plan:
+            name, args = profile_plan
+            observation = gateway.execute(name, args)
+            answer = render_profile(name, observation, self.svc)
         elif intent == 'correct':
             if writes:
                 answer = '已记住，后续推荐会遵守。' if all(w['ok'] for w in writes) else '部分偏好未保存，请查看本轮记录。'
@@ -164,6 +174,9 @@ class ConversationService:
                 scene = scene.model_copy(update={'scene_id': rid, 'occurred_at': to_utc_iso(utc_now())})
                 short = session.get('intent') or next((w for w in ('清淡', '面食', '沙拉', '汉堡', '咖啡') if w in original_message), '')
                 excluded = set(session.get('shown', [])) if intent == 'refresh' else set()
+                if '最近没吃过' in req.message:
+                    excluded.update(e['merchant_id'] for e in self.svc.behavior.events(req.user_id, req.tenant_id, active_only=True)
+                                    if e['event_type'] == 'consume' and to_utc(e['event_time']) >= utc_now() - timedelta(days=7))
                 if intent == 'refresh' and task:
                     excluded.update(m['merchant_id'] for m in task.get('merchants', []))
                     excluded.update(snap.runtime.exposure_merchant_ids)

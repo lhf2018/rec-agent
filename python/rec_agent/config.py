@@ -1,6 +1,6 @@
 ﻿from functools import lru_cache
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from rec_agent.secrets import (
@@ -19,6 +19,27 @@ class Settings(BaseSettings):
     )
 
     use_mock_llm: bool = True
+    enable_plan_scheduler: bool = True
+    plan_poll_seconds: float = Field(default=15, ge=1, le=300)
+    enable_behavior_learning: bool = True
+    enable_personalization: bool = True
+    enable_preference_decay: bool = True
+    enable_learned_diversity: bool = True
+    learning_utc_offset_minutes: int = 480
+    preference_half_life_days: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    preference_half_lives: dict[str, float] = {'taste': 14.0, 'category': 21.0, 'merchant': 30.0}
+    confidence_parameters: dict[str, float] = {'strength_scale':4.0, 'independent_target':3.0,
+        'strong_threshold':0.5, 'span_days':7.0, 'span_floor':0.7, 'cap':0.95}
+    preference_strength_scale: float = Field(default=4.0, gt=0, allow_inf_nan=False)
+    preference_expiry_half_lives: float = Field(default=6.0, gt=0, allow_inf_nan=False)
+    preference_min_confidence: float = Field(default=0.12, ge=0, le=1, allow_inf_nan=False)
+    personalization_max_boost: float = Field(default=8.0, ge=0, le=50, allow_inf_nan=False)
+    repetition_max_penalty: float = Field(default=2.0, ge=0, le=10, allow_inf_nan=False)
+    novelty_max_boost: float = Field(default=0.5, ge=0, le=5, allow_inf_nan=False)
+    diversity_penalty: float = Field(default=1.0, ge=0, le=5, allow_inf_nan=False)
+    behavior_weights: dict[str, float] = {'impression': 0, 'click': .2, 'select': 1.0,
+        'favorite': 1.5, 'order': 2.0, 'consume': 2.5, 'dislike': -2.0,
+        'not_interested': -2.5, 'dismiss': 0, 'rating': 0}
     llm_api_key: str = ""
     # Outside-repo paths (e.g. G:\code\api-key.txt). Empty = do not read files.
     llm_api_key_file: str = ""
@@ -63,6 +84,15 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _resolve_llm_secrets(self) -> "Settings":
+        import math
+        if any(not math.isfinite(v) or v <= 0 for v in self.preference_half_lives.values()):
+            raise ValueError('preference_half_lives_must_be_positive_finite')
+        if any(not math.isfinite(v) or abs(v) > 10 for v in self.behavior_weights.values()):
+            raise ValueError('behavior_weights_must_be_bounded_finite')
+        if any(not math.isfinite(v) or v <= 0 for v in self.confidence_parameters.values()):
+            raise ValueError('confidence_parameters_must_be_positive_finite')
+        if any(self.confidence_parameters.get(k, 1) > 1 for k in ('cap', 'span_floor')):
+            raise ValueError('confidence_cap_and_span_floor_at_most_one')
         key_file = self.llm_api_key_file.strip() if self.llm_api_key_file else ""
         cfg_file = self.llm_config_file.strip() if self.llm_config_file else ""
         external = load_llm_external_config(

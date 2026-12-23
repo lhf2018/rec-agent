@@ -44,6 +44,10 @@ class RecommendationService:
         self.loop = AgentLoop(self.tools, self.guard, self.settings)
         self.snapshots = SnapshotBuilder(self.catalog, self.store, self.settings)
         self.feedback_svc = FeedbackService(self.catalog, self.store, self.settings)
+        from rec_agent.behavior import BehaviorService
+        from rec_agent.profile import ProfileService
+        self.behavior = BehaviorService(self.catalog, self.store, self.settings)
+        self.profiles = ProfileService(self.behavior)
 
     def create_task(self, req: CreateTaskRequest, *, context=None) -> RecommendationResult:
         return self._create_task(req, context=context)
@@ -80,7 +84,7 @@ class RecommendationService:
             return result
 
         if context:
-            snapshot.user_initiated = True
+            snapshot.user_initiated = not context.get('proactive', False)
             snapshot.current_message = context.get('message', '')
             snapshot.session_intent = context.get('intent', '')
             snapshot.excluded_merchants = context.get('excluded_merchants', [])
@@ -96,7 +100,9 @@ class RecommendationService:
                 snapshot.used_memory_ids = [m['memory_id'] for m in self.store.list_memories(req.user_id, req.tenant_id, memory_type='constraint')]
         self.runtime.transition(task_id, 'context_ready', 'snapshot_assembled', phase_data={
             'memory_ids': snapshot.used_memory_ids, 'message': snapshot.current_message,
-            'context_sources': ['catalog', 'store', 'personal_memory', 'user_message']})
+            'context_sources': ['catalog', 'store', 'personal_memory',
+                                'personal_plan' if (context or {}).get('proactive') else 'user_message'],
+            'plan_context': (context or {}).get('plan_context')})
         self.store.run_event(task_id, 'context', memory_ids=snapshot.used_memory_ids,
                              session_id=(context or {}).get('session_id'))
         elig = self.policy.check_eligibility(snapshot, req.scene)
@@ -257,11 +263,37 @@ class RecommendationService:
             merchants = self._rule_engine_result(engine_out.baseline)
 
         self.runtime.transition(task_id, 'validating', 'validate_result')
-        used = list(dict.fromkeys([m['memory_id'] for m in snapshot.memory_context
-                if m['memory_type'] in ('constraint', 'preference')] + [m['memory_id'] for m in
-                self.store.list_memories(req.user_id, req.tenant_id, memory_type='constraint')]))
+        # The model cannot override the deterministic learned ranking. Candidate facts
+        # and final submissions still pass the existing Guard below.
+        if snapshot.learned_personalization and any(c.score_details.get('applied') for c in engine_out.candidates):
+            merchants = self._rule_engine_result(engine_out.baseline)
+            source = 'personalized_ranker'
+            if merchants:
+                status = TaskStatus.succeeded
         for merchant in merchants:
-            merchant.memory_ids = list(dict.fromkeys(merchant.memory_ids + used))
+            candidate = next((c for c in engine_out.candidates if c.merchant_id == merchant.merchant_id), None)
+            if candidate:
+                merchant.score_details = candidate.score_details
+        for merchant in merchants:
+            candidate = next((c for c in engine_out.candidates if c.merchant_id == merchant.merchant_id), None)
+            soft = []
+            if candidate:
+                for m in snapshot.memory_context:
+                    if m['memory_type'] != 'preference':
+                        continue
+                    key, values = m['content']['key'], m['content']['value']
+                    if ((key == 'long_term_categories' and candidate.category in values) or
+                        (key == 'preferred_tags' and set(candidate.tags) & set(values)) or
+                        (key == 'frequent_merchants' and candidate.merchant_id in values)):
+                        soft.append(m['memory_id'])
+            merchant.memory_ids = list(dict.fromkeys(merchant.memory_ids + snapshot.constraint_memory_ids + soft))
+            if merchant.score_details:
+                merchant.score_details['ranking_memory_ids'] = soft
+                merchant.score_details['explanation_memory_ids'] = [mid for mid in merchant.memory_ids if mid in merchant.reason]
+        self.store.run_event(task_id, 'personalization_decision',
+            enabled=snapshot.learned_personalization,
+            candidates=[{'merchant_id': c.merchant_id, **c.score_details} for c in engine_out.candidates],
+            recalled_memory_ids=snapshot.used_memory_ids)
         invalid_memory = [m for m in merchants if not self.guard.validate_memory_refs(m.memory_ids, snapshot)]
         if invalid_memory:
             trace.add_guard({'ok': False, 'errors': ['invalid_memory_reference:' + m.merchant_id for m in invalid_memory]})
@@ -309,46 +341,59 @@ class RecommendationService:
                 self._persist(task_id, req, key, result, trace)
                 return result
 
-        if merchants and status in (TaskStatus.succeeded, TaskStatus.degraded):
-            by_id = {c.merchant_id: c for c in engine_out.candidates}
-            cats = [
-                by_id[m.merchant_id].category
-                for m in merchants
-                if m.merchant_id in by_id
-            ]
-            self.store.record_delivery(
-                req.user_id,
-                task_id=task_id,
-                merchant_ids=[m.merchant_id for m in merchants],
-                categories=cats,
-                delivered_at=to_utc_iso(started),
-            )
-            self.store.record_scene_seen(req.user_id, scene_key, seen_at=to_utc_iso(started))
+        # A scheduled delivery and its terminal cached result share one commit.
+        # Cancellation and current proactive permissions are checked under this lock.
+        with self.store._conn():
+            if merchants and (context or {}).get('delivery_gate'):
+                rejection = context['delivery_gate'](merchants)
+                if rejection:
+                    merchants = []
+                    status = TaskStatus.skipped
+                    fallback_reason = rejection
+            if not merchants and fallback_reason in ('plan_paused_or_cancelled', 'delivery_window_expired'):
+                trace.set_meta(fallback_reason=fallback_reason)
+            if merchants and status in (TaskStatus.succeeded, TaskStatus.degraded):
+                by_id = {c.merchant_id: c for c in engine_out.candidates}
+                cats = [
+                    by_id[m.merchant_id].category
+                    for m in merchants
+                    if m.merchant_id in by_id
+                ]
+                self.store.record_delivery(
+                    req.user_id,
+                    task_id=task_id,
+                    merchant_ids=[m.merchant_id for m in merchants],
+                    categories=cats,
+                    delivered_at=to_utc_iso(started),
+                )
+                self.store.record_scene_seen(req.user_id, scene_key, seen_at=to_utc_iso(started))
 
-        result = RecommendationResult(
-            task_id=task_id,
-            status=status,
-            route_mode=route.mode,
-            opportunity_result=opp.result,
-            decision_reason_code=route.reason_code,
-            fallback_reason=fallback_reason,
-            source=source,
-            merchants=merchants,
-            self_score=self_score,
-            metrics={
-                "model_calls": model_calls,
-                "filter_stats": engine_out.filter_stats,
-                "candidate_set_version": engine_out.candidate_set_version,
-                "intent_conflict": engine_out.intent_conflict,
-                "latency_ms": trace.summary()["latency_ms"],
-                "run_id": trace.run_id,
-                "deadline_at": to_utc_iso(deadline_at),
-                "opportunity_reason": opp.reason_code,
-                "opportunity_score": opp.score,
-                "use_mock_llm": self.settings.use_mock_llm,
-            },
-        )
-        self._persist(task_id, req, key, result, trace)
+            result = RecommendationResult(
+                task_id=task_id,
+                status=status,
+                route_mode=route.mode,
+                opportunity_result=opp.result,
+                decision_reason_code=route.reason_code,
+                fallback_reason=fallback_reason,
+                source=source,
+                merchants=merchants,
+                self_score=self_score,
+                metrics={
+                    "model_calls": model_calls,
+                    "filter_stats": engine_out.filter_stats,
+                    "candidate_set_version": engine_out.candidate_set_version,
+                    "intent_conflict": engine_out.intent_conflict,
+                    "latency_ms": trace.summary()["latency_ms"],
+                    "run_id": trace.run_id,
+                    "deadline_at": to_utc_iso(deadline_at),
+                    "opportunity_reason": opp.reason_code,
+                    "opportunity_score": opp.score,
+                    "use_mock_llm": self.settings.use_mock_llm,
+                    "personalization_enabled": snapshot.learned_personalization,
+                    "personalization_applied": any(c.score_details.get('applied') for c in engine_out.candidates),
+                },
+            )
+            self._persist(task_id, req, key, result, trace)
         return result
 
     def _rule_engine_result(self, baseline) -> list[RecommendedMerchant]:

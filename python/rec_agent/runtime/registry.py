@@ -92,6 +92,8 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
 
 
 PERSONAL_TOOLS = {'search_memory', 'propose_memory_update', 'ask_user'}
+from rec_agent.profile_tools import PROFILE_TOOLS
+PERSONAL_TOOLS |= PROFILE_TOOLS
 TOOL_WHITELIST = TOOL_WHITELIST | PERSONAL_TOOLS
 from rec_agent.memory import MemoryProposal
 
@@ -108,6 +110,29 @@ TOOL_SCHEMAS.update({
         'parameters': MemoryProposal.model_json_schema(),
     }
 })
+
+for _name in PROFILE_TOOLS:
+    _props = {}
+    _required = []
+    if _name in ('get_preference_evidence', 'confirm_preference', 'reject_preference', 'correct_preference'):
+        _props['preference_id'] = {'type': 'string'}
+        _required.append('preference_id')
+    if _name == 'correct_preference':
+        _props['value'] = {'type': 'string', 'minLength': 1, 'maxLength': 100}
+        _required.append('value')
+    if _name in ('get_behavior_history', 'get_consumption_summary'):
+        _props.update(start={'type': 'string'}, end={'type': 'string'})
+    if _name == 'get_consumption_summary':
+        _props['category'] = {'type': 'string'}
+    if _name == 'get_behavior_history':
+        _props['event_type'] = {'type': 'string'}
+    if _name == 'record_feedback':
+        _props['target_event_id'] = {'type': 'string'}
+        _required.append('target_event_id')
+    if _name == 'set_learning_privacy':
+        _props.update(learning_enabled={'type': 'boolean'}, personalization_enabled={'type': 'boolean'})
+    TOOL_SCHEMAS[_name] = {'description': 'Owner-bound profile operation; writes require exact user evidence.',
+        'parameters': {'type': 'object', 'properties': _props, 'required': _required, 'additionalProperties': False}}
 
 
 def _validate(value, schema):

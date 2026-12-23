@@ -1,0 +1,15 @@
+{
+  "checks": [
+    "表单创建、暂停、恢复",
+    "后台实际唤醒、Guard推荐、选择与确认消费区分、证据回顾",
+    "真实服务重启后计划、结果与消费证据保留",
+    "SSE自然语言创建和取消保留历史",
+    "390px移动页面与计划弹窗无横向溢出"
+  ],
+  "page_errors": [],
+  "screenshots": [
+    "docs\\images\\plans\\01-created.png",
+    "docs\\images\\plans\\02-delivered.png",
+    "docs\\images\\plans\\03-mobile.png"
+  ]
+}

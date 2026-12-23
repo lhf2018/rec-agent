@@ -1,76 +1,48 @@
-from __future__ import annotations
-
+"""Backward-compatible feedback facade over the unified event ledger."""
 from datetime import timedelta
-
-from rec_agent.catalog import Catalog
-from rec_agent.config import Settings, get_settings
+from rec_agent.behavior import BehaviorService, UserEvent
+from rec_agent.config import get_settings
 from rec_agent.models import FeedbackRequest
-from rec_agent.store import Store
 from rec_agent.timeutil import to_utc_iso, utc_now
 
 
 class FeedbackService:
-    """Feedback writes only to Store (TTL-aware); never mutates Agent path."""
-
-    def __init__(
-        self,
-        catalog: Catalog,
-        store: Store,
-        settings: Settings | None = None,
-    ) -> None:
-        self.catalog = catalog
-        self.store = store
+    def __init__(self, catalog, store, settings=None):
+        self.catalog, self.store = catalog, store
         self.settings = settings or get_settings()
 
     def apply(self, task_id: str, body: FeedbackRequest) -> dict:
         task = self.store.get_task(task_id)
         if not task:
-            return {"ok": False, "error": "task_not_found"}
-
-        user_id = task.get("request", {}).get("user_id")
-        if not user_id:
-            return {"ok": False, "error": "user_missing"}
-
-        event_time = to_utc_iso(body.event_time)
-
-        if body.event_type == "not_interested":
-            if not body.merchant_id:
-                return {"ok": False, "error": "merchant_id_required"}
-            returned = {m["merchant_id"] for m in task.get("merchants", [])}
-            if body.merchant_id not in returned:
-                return {"ok": False, "error": "merchant_not_in_task"}
-            expires = utc_now() + timedelta(days=self.settings.not_interested_ttl_days)
-            self.store.upsert_not_interested(
-                user_id,
-                body.merchant_id,
-                expires_at=to_utc_iso(expires),
-                created_at=event_time,
-            )
-            self.store.record_exposure(
-                user_id,
-                body.merchant_id,
-                "not_interested",
-                event_time=event_time,
-                task_id=task_id,
-            )
-        elif body.event_type in {"impression", "click"}:
-            if not body.merchant_id:
-                return {"ok": False, "error": "merchant_id_required"}
-            self.store.record_exposure(
-                user_id,
-                body.merchant_id,
-                body.event_type,
-                event_time=event_time,
-                task_id=task_id,
-            )
-        else:
-            return {"ok": False, "error": "unsupported_event"}
-
-        self.store.add_feedback(task_id, user_id, body.merchant_id, body.event_type, event_time)
-        from rec_agent.memory import MemoryPolicy
-        MemoryPolicy(self.store).propose(user_id, task.get('request', {}).get('tenant_id', 't_demo'), {
-            'memory_type': 'episodic', 'content': {'key': 'event', 'value': body.event_type + ':' + str(body.merchant_id)},
-            'source': 'feedback', 'evidence_ref': task_id,
-            'expires_at': to_utc_iso(expires) if body.event_type == 'not_interested' else None,
-        }, trusted=True)
-        return {"ok": True}
+            return {'ok': False, 'error': 'task_not_found'}
+        owner = task.get('request', {})
+        uid, tid = owner.get('user_id'), owner.get('tenant_id', 't_demo')
+        if (body.user_id and body.user_id != uid) or (body.tenant_id and body.tenant_id != tid):
+            return {'ok': False, 'error': 'task_owner_mismatch'}
+        if not uid:
+            return {'ok': False, 'error': 'user_missing'}
+        try:
+            with self.store._conn():
+                result = BehaviorService(self.catalog, self.store, self.settings).record(UserEvent(
+                    user_id=uid, tenant_id=tid, task_id=task_id, event_type=body.event_type,
+                    merchant_id=body.merchant_id, product_id=body.product_id, event_time=body.event_time,
+                    idempotency_key=body.idempotency_key or f'{task_id}:{body.merchant_id}:{body.event_type}:{body.event_time or "once"}',
+                    context=body.context, metadata=body.metadata, learn=body.learn, source='feedback'))
+                if result['duplicate']:
+                    return result
+                e = result['event']
+                self.store.add_feedback(task_id, uid, e['merchant_id'], body.event_type, e['event_time'])
+                if body.event_type in ('impression', 'click', 'not_interested'):
+                    self.store.record_exposure(uid, e['merchant_id'], body.event_type, event_time=e['event_time'], task_id=task_id)
+                from rec_agent.memory import MemoryPolicy
+                labels = {'click':'查看商家','select':'选择商家','favorite':'收藏商家','consume':'确认消费',
+                          'order':'手动确认下单','not_interested':'不感兴趣','undo':'撤销反馈'}
+                if body.event_type != 'impression':
+                    MemoryPolicy(self.store).propose(uid, tid, {
+                    'memory_type': 'episodic', 'content': {'key': 'event', 'value': labels.get(body.event_type, '反馈') + '：' + (e.get('facts', {}).get('merchant_name') or str(e['merchant_id']))},
+                    'source': 'feedback', 'evidence_ref': e['event_id'],
+                    'expires_at': to_utc_iso(utc_now() + timedelta(days=self.settings.not_interested_ttl_days)) if body.event_type == 'not_interested' else None,
+                    }, trusted=True)
+                return result
+        except (ValueError, PermissionError) as exc:
+            return {'ok': False, 'error': str(exc)}
