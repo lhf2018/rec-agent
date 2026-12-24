@@ -11,6 +11,7 @@ class PersonalToolGateway:
         self.message, self.evidence_ref = message, evidence_ref
         self.evidence_proposals = evidence_proposals
         self.calls = 0
+        self.utility_results = []
 
     def execute(self, name, args):
         self.calls += 1
@@ -31,7 +32,12 @@ class PersonalToolGateway:
         if run['state'] != 'tool_pending':
             self.service.runtime.transition(self.run_id, 'tool_pending', 'tool:' + name)
         from rec_agent.profile_tools import PROFILE_TOOLS, execute_profile
-        if name in PROFILE_TOOLS:
+        from rec_agent.assistant_tools import ASSISTANT_TOOLS, MealToolkit
+        if name in ASSISTANT_TOOLS:
+            session = self.store.get_session(run['session_id'], self.user_id, self.tenant_id)
+            result = MealToolkit(self.service, self.user_id, self.tenant_id, session).execute(name, args)
+            self.utility_results.append(result)
+        elif name in PROFILE_TOOLS:
             try:
                 result = execute_profile(self, name, args)
             except (ValueError, PermissionError, TypeError):

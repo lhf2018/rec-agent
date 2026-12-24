@@ -1,26 +1,40 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>知味</title><link rel="stylesheet" href="/static/personal.css"><link rel="stylesheet" href="/static/profile.css"></head>
+<meta name="theme-color" content="#f6f7f3">
+<title>知味 · 场景推荐与对话助手</title><link rel="stylesheet" href="/static/personal.css"><link rel="stylesheet" href="/static/profile.css?v=2"><link rel="stylesheet" href="/static/plans.css"><link rel="stylesheet" href="/static/theme.css?v=1"><link rel="stylesheet" href="/static/toolbox.css?v=2"><link rel="stylesheet" href="/static/dashboard.css?v=2"></head>
 <body>
 <div class="app">
   <aside class="sidebar">
-    <a class="brand" href="/"><span class="mark">知</span><span>知味</span></a>
-    <label class="field-label" for="user">演示用户</label><select id="user" aria-label="演示用户"></select>
+    <a class="brand" href="/"><span class="mark">知</span><span>知味<small>PERSONAL FOOD AGENT</small></span></a>
+    <div class="sidebar-caption">我的空间</div>
+    <nav class="main-navigation" role="tablist" aria-label="功能导航" aria-orientation="vertical"><button id="nav-discover" class="nav-active" role="tab" aria-controls="proactive-board" aria-selected="true"><span>◈</span> 主动推荐 <span class="nav-dot"></span></button><button id="nav-chat" role="tab" aria-controls="chat-panel" aria-selected="false" tabindex="-1"><span>◌</span> 对话助手 <span class="nav-arrow">↗</span></button></nav>
     <button class="new-session" id="new-session">＋ 开启新对话</button>
     <div class="section-label">最近对话 <span id="session-count">0</span></div><nav id="sessions" aria-label="历史对话"></nav>
+    <div class="identity-switch"><label class="field-label" for="user">演示身份</label><select id="user" aria-label="演示用户"></select></div>
     <div class="sidebar-footer"><span class="status-dot"></span><span id="mode">正在连接…</span><a href="/legacy">推荐实验台 ↗</a></div>
   </aside>
   <main class="workspace">
-    <header class="topbar"><h1>今天，想吃点什么？</h1></header>
-    <div class="scene-strip"><span>⌖</span><span>上海 · 演示位置</span><details><summary>调整位置</summary><label>经度<input id="lng" type="number" step="0.0001" value="121.47"></label><label>纬度<input id="lat" type="number" step="0.0001" value="31.23"></label></details><span id="short-term"></span></div>
+    <header class="topbar"><div class="topbar-title"><span class="overline">YOUR DAILY TASTE, THOUGHTFULLY CURATED</span><h1>此刻，有什么好吃的？</h1><p>懂场景的推荐，聊得来的助手。</p></div><div class="header-actions"><button id="open-preferences">偏好设置</button></div></header>
+    <div class="scene-strip"><span class="scene-label">当前场景</span><span>⌖</span><span id="scene-location-label">上海 · 演示位置</span><details id="scene-controls"><summary>调整场景</summary><div class="scene-popover"><h3>位置与天气</h3><p>默认使用上海演示位置。仅点击定位按钮后申请浏览器定位。</p><label>经度<input id="lng" type="number" min="-180" max="180" step="0.0001" value="121.47"></label><label>纬度<input id="lat" type="number" min="-90" max="90" step="0.0001" value="31.23"></label><label class="weather-toggle"><input id="weather-enabled" type="checkbox" checked><span>使用所在区域天气</span></label><p>天气由 Open-Meteo 提供；启用后仅向其发送约 1 公里精度的区域坐标。</p><button id="apply-scene" class="primary">更新场景</button><button id="use-location">使用我的位置</button><p id="location-status" role="status"></p></div></details><span class="scene-separator"></span><span id="scene-clock">正在读取时间</span><span id="scene-weather">天气待获取</span><span id="short-term"></span></div>
+    <div class="experience-grid">
+    <section id="proactive-board" class="proactive-board" role="tabpanel" aria-labelledby="proactive-heading">
+      <div class="section-heading"><div><div class="section-kicker"><span class="live-dot"></span> FOR YOU</div><h2 id="proactive-heading">主动推荐</h2></div><button id="refresh-proactive" title="重新检查场景">↻ <span>更新场景</span></button></div>
+      <p class="section-description">不用开口，先看看此刻适合你的选择。</p>
+      <div id="proactive-content" aria-live="polite"><div class="proactive-skeleton"><span></span><span></span><span></span><p>正在感知时间、位置与偏好…</p></div></div>
+      <div class="proactive-footnote"><span>◈</span><p>主动推荐独立于对话，遵守你的免打扰与频次设置。<br>商家为演示数据，实际价格与营业信息请核实。</p></div>
+    </section>
+    <section class="chat-panel" id="chat-panel" role="tabpanel" hidden aria-labelledby="chat-heading">
+    <div class="chat-panel-heading"><div class="chat-title-icon">◌</div><div><h2 id="chat-heading">对话助手</h2><p>有具体想法？一起聊聊。</p></div><span class="chat-badge">CHAT</span></div>
     <section id="messages" class="messages" aria-label="对话消息" aria-live="polite"></section>
     <div class="composer-area"><div class="quick-actions"><button data-prompt="今天想吃清淡的">今天吃清淡点</button><button data-prompt="30元以内">30 元以内</button><button data-prompt="换一批">换一批</button><button data-prompt="为什么推荐这家">为什么推荐？</button></div>
       <form id="composer"><textarea id="message" rows="2" maxlength="4000" placeholder="想吃什么？有什么忌口？" aria-label="输入消息" required></textarea><button id="send" type="submit">发送 ↑</button></form>
       <div class="composer-note"><span id="chat-status" role="status"></span><button id="retry" hidden>重试本条</button></div>
     </div>
+    </section>
+    </div>
   </main>
-  <aside class="inspector"><div class="panel-heading"><h2>偏好与约定</h2></div>
+  <dialog id="preferences-dialog"><div class="profile-header"><h2>偏好与约定</h2><button id="close-preferences">关闭</button></div><aside class="inspector"><div class="panel-heading"><p>管理明确记忆和主动推荐时机。</p></div>
     <div class="panel-tabs" role="tablist"><button id="tab-memory" role="tab" aria-selected="true">个人记忆 <span id="memory-count">0</span></button><button id="tab-timing" role="tab" aria-selected="false">推荐时机</button></div>
     <section id="memory-panel"><div class="memory-filters"><input id="memory-search" placeholder="搜索记忆…" aria-label="搜索记忆"><select id="memory-type" aria-label="记忆类型"><option value="">全部类型</option><option value="constraint">约束</option><option value="preference">偏好</option><option value="instruction">约定</option><option value="episodic">事件</option></select></div><div id="memories"></div><button id="refresh-memories" class="text-button">↻ 刷新记忆</button></section>
     <section id="timing-panel" hidden><p class="hint">仅影响主动推荐，不影响即时提问。</p><form id="timing-form">
@@ -33,11 +47,13 @@
       <button type="submit" class="primary" id="save-timing">保存时机设置</button><p id="timing-status" class="hint" role="status"></p><p class="hint">设置在推荐触发时生效，不创建定时提醒。</p>
     </form></section>
     <details class="privacy-note"><summary>删除记忆会怎样？</summary><p>删除后不再用于新推荐；历史对话和初始约束仍保留。</p></details>
-  </aside>
+  </aside></dialog>
 </div>
 <dialog id="memory-dialog"><form id="edit-form"><h2>调整这条记忆</h2><label>内容<textarea id="edit-value" rows="3" required></textarea></label><p class="hint">多项内容用逗号分隔。修改后保留旧版本。</p><label>有效期（本地时间，留空永久）<input id="edit-expiry" type="datetime-local"></label><p id="edit-error" class="error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-edit">取消</button><button type="submit" class="primary">保存修改</button></div></form></dialog>
 <dialog id="evidence-dialog"><h2>这次选择的依据</h2><div id="evidence-content"></div><button id="close-evidence" class="primary">知道了</button></dialog>
-<script src="/static/stream.js"></script><script src="/static/personal.js"></script>
-<script src="/static/profile.js"></script>
-<link rel="stylesheet" href="/static/plans.css"><script src="/static/plans.js"></script>
+<script src="/static/navigation.js?v=1"></script>
+<script src="/static/stream.js"></script><script src="/static/toolbox.js?v=2"></script><script src="/static/personal.js?v=5"></script>
+<script src="/static/profile.js?v=3"></script>
+<script src="/static/plans.js?v=2"></script>
+<script src="/static/proactive.js?v=2"></script>
 </body></html>

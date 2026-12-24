@@ -20,7 +20,7 @@
   const submit=el('button','创建午餐计划','primary');submit.type='submit';form.append(submit);
   const refresh=el('button','刷新计划','text-button');refresh.onclick=()=>load();
   dialog.append(header,intro,form,status,refresh,content);document.body.append(dialog);
-  const open=el('button','午餐计划','profile-open');open.id='open-plans';document.querySelector('.topbar').append(open);
+  const open=el('button','午餐计划','profile-open');open.id='open-plans';document.querySelector('.header-actions').append(open);
   let generation=0,requestId=crypto.randomUUID(),fingerprint='',timer;
   const owner=()=>document.getElementById('user').value;
   const path=user=>'/v1/users/'+encodeURIComponent(user)+'/plans';

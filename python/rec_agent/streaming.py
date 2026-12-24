@@ -28,6 +28,10 @@ def public_progress(event):
         stage, message = {
             'search_memory': ('memory_checked', '已完成偏好检索，正在继续判断…'),
             'propose_memory_update': ('memory_reviewed', '已完成记忆提议校验…'),
+            'calculate_meal_budget': ('meal_budget', '已核算餐费预算，正在整理结果…'),
+            'get_recent_meals': ('recent_meals', '已核对确认消费与撤销记录…'),
+            'search_local_merchants': ('local_merchants', '已按预算与忌口筛选本地样例商家…'),
+            'get_navigation_links': ('navigation_links', '已生成地图入口，尚未访问外部地图…'),
         }.get(event.get('tool'), (None, None))
     elif kind == 'recommendation_started':
         stage, message = 'selecting', '正在筛选商家，核对预算、忌口与可用商品…'

@@ -82,9 +82,10 @@ def main():
                 expect(page.locator('#profile-center')).to_contain_text('根据行为推测');shot('02-profile-center')
                 page.locator('#profile-center .profile-card[data-scope="global"]').filter(has_text='喜欢的品类 · 轻食').get_by_role('button',name='查看依据').click()
                 evidence=page.locator('dialog[open]').last;expect(evidence).to_contain_text('独立证据');shot('03-preference-evidence');evidence.get_by_role('button',name='关闭',exact=True).click()
-                tab('我的足迹');expect(page.locator('#profile-center')).to_contain_text('已确认消费');shot('04-behavior-history')
-                tab('兴趣变化');expect(page.locator('#profile-center')).to_contain_text('此前23天');shot('05-interest-changes');checks.append('画像、真实证据、足迹和7天/此前23天变化')
-                tab('我的偏好');row=page.locator('#profile-center .profile-card[data-scope="global"]').filter(has_text='喜欢的品类 · 轻食');row.get_by_role('button',name='否定',exact=True).click()
+                expect(page.locator('#profile-center nav button')).to_have_count(3)
+                tab('选择与消费记录');expect(page.locator('#profile-center')).to_contain_text('已确认消费');shot('04-behavior-history')
+                tab('口味与忌口');page.get_by_text('最近口味有什么变化',exact=True).click();expect(page.locator('#profile-center .profile-changes')).to_contain_text('此前23天');shot('05-interest-changes');checks.append('三个入口、真实证据、消费记录和页内口味变化')
+                row=page.locator('#profile-center .profile-card[data-scope="global"]').filter(has_text='喜欢的品类 · 轻食');row.get_by_role('button',name='否定',exact=True).click()
                 expect(page.locator('#profile-center')).to_contain_text('已否定');expect(page.locator('#profile-center .profile-card').filter(has_text='喜欢的品类 · 轻食')).to_have_count(0)
                 shot('06-user-correction')
                 call(f'/v1/users/{UID}/profile/rebuild',{})
@@ -109,13 +110,13 @@ def main():
                 cards=page.locator('.recommendation');cards.last.get_by_role('button',name='为什么推荐',exact=True).click()
                 expect(page.locator('dialog[open]').last).to_contain_text('最终得分');shot('07-personalized-explanation');page.locator('dialog[open]').last.get_by_role('button',name='关闭',exact=True).click()
                 checks.append('个性化真实参与主链路排序，页面展示分项与依据')
-                page.locator('#open-profile').click();tab('隐私与学习')
-                page.get_by_role('checkbox',name='根据新行为学习').uncheck();expect(page.locator('#profile-center')).to_contain_text('下一次请求立即生效')
+                page.locator('#open-profile').click();tab('学习设置')
+                page.get_by_role('checkbox',name='从我的选择中学习口味').uncheck();expect(page.locator('#profile-center')).to_contain_text('下一次请求立即生效')
                 before=call(f'/v1/users/{UID}/profile')['preferences']
                 result=call('/v1/user-events',{'user_id':UID,'event_type':'select','merchant_id':'m_burger_hot','idempotency_key':'after-off'})
                 assert result['event']['learnable'] is False
                 assert call(f'/v1/users/{UID}/profile')['preferences']==before
-                page.get_by_role('checkbox',name='使用画像个性化推荐').uncheck();shot('08-privacy-settings')
+                page.get_by_role('checkbox',name='用已学到的口味推荐').uncheck();shot('08-privacy-settings')
                 page.locator('#profile-center .profile-header').get_by_role('button',name='关闭',exact=True).click()
                 send('今天想吃面食')
                 msgs=call(f'/v1/sessions/{sid}/messages?user_id={UID}')['messages']
@@ -124,7 +125,7 @@ def main():
                 checks.append('关闭学习后冻结画像；关闭个性化后回退原排序')
                 send('以后别推辣的');expect(page.locator('#memories')).to_contain_text('辣')
                 send('换一批');send('为什么推荐这家');checks.append('多轮、换批、明确约束、记忆和推荐解释回归')
-                page.set_viewport_size({'width':390,'height':844});page.locator('#open-profile').click();tab('我的足迹');shot('09-mobile-history')
+                page.set_viewport_size({'width':390,'height':844});page.locator('#open-profile').click();tab('选择与消费记录');shot('09-mobile-history')
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
                 expect(page.locator('#profile-center')).to_be_visible();checks.append('390px移动端无水平溢出且画像足迹可操作')
                 assert not errors,errors

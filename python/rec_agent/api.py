@@ -143,6 +143,32 @@ def health():
     return {"ok": True}
 
 
+@app.get('/v1/assistant-tools')
+def assistant_tools():
+    import sys
+    from rec_agent.assistant_tools import tool_definitions
+    return {'tools': tool_definitions(), 'mcp_transport': 'stdio', 'external_data_connected': False,
+            'mcp': {'name': 'zhiwei-meal-tools', 'transport': 'stdio', 'available': True,
+                    'external_connection_verified': False, 'command': sys.executable,
+                    'module': 'rec_agent.mcp_server', 'pythonpath': str(WEB_DIR.parent)}}
+
+
+from rec_agent.proactive import PageVisit, ProactiveService
+
+
+@app.post('/v1/proactive/visit')
+def proactive_visit(body: PageVisit):
+    return profile_call(ProactiveService(service).visit, body)
+
+
+@app.post('/v1/users/{user_id}/assistant-tools/{tool_name}')
+def call_assistant_tool(user_id: str, tool_name: str, arguments: dict, tenant_id: str = 't_demo'):
+    from rec_agent.assistant_tools import ASSISTANT_TOOLS, MealToolkit
+    if tool_name not in ASSISTANT_TOOLS:
+        raise HTTPException(404, 'tool_not_found')
+    return profile_call(MealToolkit(service, user_id, tenant_id).execute, tool_name, arguments)
+
+
 @app.post('/v1/sessions/{session_id}/messages')
 def session_message(session_id: str, body: MessageRequest):
     try:

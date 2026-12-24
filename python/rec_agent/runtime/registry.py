@@ -94,6 +94,8 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
 PERSONAL_TOOLS = {'search_memory', 'propose_memory_update', 'ask_user'}
 from rec_agent.profile_tools import PROFILE_TOOLS
 PERSONAL_TOOLS |= PROFILE_TOOLS
+from rec_agent.assistant_tools import ASSISTANT_TOOLS, tool_definitions
+PERSONAL_TOOLS |= ASSISTANT_TOOLS
 TOOL_WHITELIST = TOOL_WHITELIST | PERSONAL_TOOLS
 from rec_agent.memory import MemoryProposal
 
@@ -110,6 +112,9 @@ TOOL_SCHEMAS.update({
         'parameters': MemoryProposal.model_json_schema(),
     }
 })
+
+for _tool in tool_definitions():
+    TOOL_SCHEMAS[_tool['name']] = {'description': _tool['description'], 'parameters': _tool['inputSchema']}
 
 for _name in PROFILE_TOOLS:
     _props = {}

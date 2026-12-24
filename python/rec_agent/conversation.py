@@ -74,7 +74,10 @@ class ConversationService:
         plan_response = PlanService(self.svc).handle_message(sid, req, mid)
         if plan_response is not None:
             return plan_response
-        parsed = interpret(req.message, task=self.svc.get_task(req.task_id or session.get('task_id')))
+        from rec_agent.assistant_tools import plan_assistant_tool, render_assistant_tool
+        utility_plan = plan_assistant_tool(self.svc, req.message, req.scene or session.get('scene'),
+                                          self.svc.get_task(req.task_id or session.get('task_id')))
+        parsed = interpret('' if utility_plan else req.message, task=self.svc.get_task(req.task_id or session.get('task_id')))
         saved_expiry = to_utc(session.get('intent_expires_at'))
         if saved_expiry and saved_expiry <= utc_now():
             for k in ('intent', 'budget_max', 'temporary_forbid'):
@@ -128,11 +131,15 @@ class ConversationService:
         self.svc.runtime.transition(rid, 'model_turn', 'interpret_message')
         if resuming and explicit_content(original_message):
             req = req.model_copy(update={'message': original_message})
-        parsed = interpret(req.message, task=task)
+        parsed = interpret('' if utility_plan else req.message, task=task)
         gateway = PersonalToolGateway(self.svc, rid, req.user_id, req.tenant_id, req.message, mid,
                                       evidence_proposals=parsed['proposals'])
-        intent, fallback, metrics = ConversationLoop(self.svc).run(
-            gateway, snap, history, req.message, parsed['intent'], interpretation=parsed)
+        if utility_plan:
+            intent, fallback = parsed['intent'], None
+            metrics = {'model_calls': 0, 'planner_turns': 0, 'tool_calls': 0, 'total_tokens': 0}
+        else:
+            intent, fallback, metrics = ConversationLoop(self.svc).run(
+                gateway, snap, history, req.message, parsed['intent'], interpretation=parsed)
         # Deterministic evidence, scope and ambiguity checks outrank model classification.
         if (parsed['proposals'] or parsed['question'] or parsed['topic'] or parsed['budget_max'] is not None
                 or parsed['temporary_forbid'] or parsed['intent'] in ('refresh', 'explain')):
@@ -150,6 +157,10 @@ class ConversationService:
         profile_plan = plan_profile(self.svc, req.user_id, req.tenant_id, req.message, task)
         if self.store.get_run(rid)['state'] == 'awaiting_user':
             answer = self.store.get_run(rid)['pending'][0]
+        elif utility_plan:
+            name, args = utility_plan
+            observation = gateway.execute(name, args)
+            answer = observation.get('question', '请补充工具所需参数。') if name == 'ask_user' else render_assistant_tool(observation)
         elif profile_plan:
             name, args = profile_plan
             observation = gateway.execute(name, args)
@@ -198,6 +209,7 @@ class ConversationService:
         payload = {'session_id': sid, 'run_id': rid, 'state': self.store.get_run(rid)['state'], 'reply': answer,
                    'recommendation': result.model_dump(mode='json') if result else None, 'message_id': mid,
                    'metrics': {**metrics, 'tool_calls': gateway.calls}, 'memory_updates': writes,
+                   'tool_results': gateway.utility_results,
                    'short_term': {k: session[k] for k in ('intent', 'budget_max', 'temporary_forbid', 'intent_expires_at') if k in session}}
         with self.store._conn() as conn:
             self.store.save_session(sid, req.user_id, req.tenant_id, session)

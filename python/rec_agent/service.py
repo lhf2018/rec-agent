@@ -101,8 +101,10 @@ class RecommendationService:
         self.runtime.transition(task_id, 'context_ready', 'snapshot_assembled', phase_data={
             'memory_ids': snapshot.used_memory_ids, 'message': snapshot.current_message,
             'context_sources': ['catalog', 'store', 'personal_memory',
+                                'page_visit' if (context or {}).get('page_visit') else
                                 'personal_plan' if (context or {}).get('proactive') else 'user_message'],
-            'plan_context': (context or {}).get('plan_context')})
+            'plan_context': (context or {}).get('plan_context'),
+            'scene_context': (context or {}).get('scene_context')})
         self.store.run_event(task_id, 'context', memory_ids=snapshot.used_memory_ids,
                              session_id=(context or {}).get('session_id'))
         elig = self.policy.check_eligibility(snapshot, req.scene)
@@ -160,6 +162,10 @@ class RecommendationService:
             return result
 
         engine_out = self.engine.run(snapshot, req.scene)
+        if (context or {}).get('page_visit'):
+            from rec_agent.proactive import apply_context
+            apply_context(engine_out, context.get('scene_context', {}))
+            engine_out.baseline = engine_out.candidates[:self.settings.max_merchants]
         if not engine_out.candidates:
             result = RecommendationResult(
                 task_id=task_id,
@@ -175,7 +181,11 @@ class RecommendationService:
         budget_ok = self.policy.budget_ok(deadline_at)
         force_mode = None
         use_rule_rerank = self.settings.force_route == "RULE_RERANK"
-        if self.settings.force_route and not use_rule_rerank:
+        if (context or {}).get('page_visit'):
+            # A page load is a bounded local recommendation, never an automatic paid model call.
+            force_mode = RouteMode.rule_engine
+            use_rule_rerank = False
+        elif self.settings.force_route and not use_rule_rerank:
             force_mode = RouteMode(self.settings.force_route)
         route = self.policy.route(
             engine_out,
@@ -263,6 +273,10 @@ class RecommendationService:
             merchants = self._rule_engine_result(engine_out.baseline)
 
         self.runtime.transition(task_id, 'validating', 'validate_result')
+        if (context or {}).get('page_visit'):
+            self.store.run_event(task_id, 'scene_ranking', scene_context=context.get('scene_context'),
+                                 adjustments=[{'merchant_id': c.merchant_id, 'bonus': c.score_details.get('scene_bonus', 0)}
+                                              for c in engine_out.candidates])
         # The model cannot override the deterministic learned ranking. Candidate facts
         # and final submissions still pass the existing Guard below.
         if snapshot.learned_personalization and any(c.score_details.get('applied') for c in engine_out.candidates):
@@ -274,6 +288,8 @@ class RecommendationService:
             candidate = next((c for c in engine_out.candidates if c.merchant_id == merchant.merchant_id), None)
             if candidate:
                 merchant.score_details = candidate.score_details
+                if (context or {}).get('page_visit') and candidate.score_details.get('scene_signals'):
+                    merchant.reason += '；' + '；'.join(candidate.score_details['scene_signals'])
         for merchant in merchants:
             candidate = next((c for c in engine_out.candidates if c.merchant_id == merchant.merchant_id), None)
             soft = []

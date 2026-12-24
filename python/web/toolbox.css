@@ -1,0 +1,12 @@
+#open-toolbox{color:var(--green);border:1px dashed #bdcdb4;background:#f0f5e9}
+#meal-toolbox{width:min(700px,calc(100vw - 32px));max-height:88dvh;overflow:auto}
+.toolbox-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.toolbox-card{background:#fff;border:1px solid var(--line);border-radius:15px;padding:20px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.toolbox-card h3{margin:0;font-size:15px;font-weight:600}
+.toolbox-card p{font-size:12px;line-height:1.9;color:var(--muted)}
+.toolbox-card code{font-family:inherit;font-size:11px;background:#f3f6ee;padding:7px 9px;border-radius:7px;color:#6c805f;overflow-wrap:anywhere}
+.toolbox-card button{margin-top:auto;font-size:11px;padding:7px 10px;color:var(--green)}
+.tool-map-links{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.tool-map-links a{font-size:12px;padding:9px 13px;background:var(--light);border:1px solid var(--line);border-radius:10px;color:var(--green)}
+.tool-map-links a:hover{border-color:#9cb590}
+@media(max-width:480px){.toolbox-grid{grid-template-columns:minmax(0,1fr)}.toolbox-card{padding:17px}.toolbox-card p{font-size:12px}}
