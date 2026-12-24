@@ -207,3 +207,15 @@ body{background:#f6f7f3}
 @media(max-width:1100px){.experience-grid[data-view=discover] .proactive-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){.experience-grid[data-view=chat] .chat-panel{height:calc(100dvh - 275px);min-height:610px;flex:none}.experience-grid[data-view=discover] .context-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.experience-grid[data-view=discover] .scene-hero h3{font-size:22px}}
 @media(max-width:600px){.experience-grid[data-view=discover] .proactive-cards{grid-template-columns:minmax(0,1fr)}.experience-grid[data-view=discover] .scene-hero h3{font-size:21px}.experience-grid[data-view=discover] .hero-description{font-size:10px}.experience-grid[data-view=chat] .chat-panel{min-height:620px;height:calc(100dvh - 230px)}.experience-grid[data-view=chat] .chat-panel .welcome h2{font-size:25px}}
+
+/* Keep surfaces concise; the visible content carries the hierarchy. */
+.topbar h1{margin:0;line-height:1.5}
+.experience-grid[data-view=discover] .section-heading{margin-bottom:19px}
+.experience-grid[data-view=discover] .context-grid{margin-top:0}
+.experience-grid[data-view=discover] .proactive-empty{margin-top:22px;padding:40px 25px}
+.chat-panel .welcome h2{margin-bottom:26px}
+.chat-panel .example{padding-top:15px;padding-bottom:15px}
+.profile-nav{margin-top:20px}
+#meal-toolbox .toolbox-grid{margin-top:22px}
+.plan-rules{margin:15px 0;color:var(--muted);font-size:11px}
+.plan-rules summary{cursor:pointer}

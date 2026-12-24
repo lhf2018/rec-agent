@@ -4,12 +4,11 @@
   const dialog=el('dialog');dialog.id='meal-toolbox';
   const header=el('div',undefined,'profile-header'),close=el('button','关闭');
   close.onclick=()=>dialog.close();header.append(el('h2','Tool'),close);
-  const description=el('p','四个已接入的工具。选择示例填入对话，确认后执行。','profile-intro');
   const grid=el('div',undefined,'toolbox-grid');
   const items=[
     ['01','餐费预算','calculate_meal_budget · 核算剩余餐费和每餐预算。','150元分5餐，帮我算餐费'],
     ['02','消费记录','get_recent_meals · 查询确认且未撤销的消费。','最近7天吃过什么'],
-    ['03','商家检索','search_local_merchants · 按位置与硬约束筛选样例餐厅。','查附近餐厅，30元以内'],
+    ['03','商家检索','search_local_merchants · 按位置与预算筛选样例餐厅。','查附近餐厅，30元以内'],
     ['04','地图入口','get_navigation_links · 生成商家地图与步行路线链接。','清汤面馆怎么走']
   ];
   for(const [icon,title,help,example] of items){
@@ -17,7 +16,7 @@
     use.onclick=()=>{if(document.getElementById('send').disabled)return;dialog.close();window.ChatUI?.draft(example);};
     card.append(el('span',icon,'example-icon'),el('h3',title),el('p',help),el('code',example),use);grid.append(card);
   }
-  dialog.append(header,description,grid,el('p','餐厅与坐标来自演示数据，不是实时商家信息。计算、查询不会下单，也不会修改你的偏好。','profile-note'));
+  dialog.append(header,grid);
   document.body.append(dialog);
   const open=el('button','Tool');open.id='open-toolbox';open.onclick=()=>dialog.showModal();document.querySelector('.header-actions').append(open);
   const mcp=el('dialog');mcp.id='mcp-center';

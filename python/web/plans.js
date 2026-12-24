@@ -4,7 +4,7 @@
   const dialog=el('dialog');dialog.id='plan-center';
   const header=el('div',undefined,'profile-header'),close=el('button','关闭');close.onclick=()=>dialog.close();
   header.append(el('h2','我的午餐计划'),close);
-  const intro=el('p','服务运行时按时检查，结果保存在这里。遵守免打扰与频控；每个时段保留 60 分钟，过期不补发。工作日指周一至周五。','profile-note');
+  const intro=el('details',undefined,'plan-rules');intro.append(el('summary','计划规则'),el('p','工作日为周一至周五。服务运行时执行；时段有效 60 分钟，过期不补发。','profile-note'));
   const status=el('p','','profile-note');status.setAttribute('role','status');
   const content=el('div');content.id='plan-list';
   const form=el('form');form.id='plan-form';form.className='plan-form';
@@ -16,7 +16,6 @@
   const tzlabel=el('label','计划时区'),tz=el('select');tz.name='utc_offset_minutes';
   [[480,'UTC+08:00 · 上海'],[0,'UTC+00:00'],[540,'UTC+09:00'],[-480,'UTC−08:00 · 固定偏移']].forEach(([v,t])=>tz.append(new Option(t,v)));tzlabel.append(tz);form.append(tzlabel);fields.utc_offset_minutes=tz;
   const repeatLabel=el('label','相邻交付批次不重复品类'),repeat=el('input');repeat.type='checkbox';repeat.checked=true;repeat.name='avoid_repeat_category';repeatLabel.append(repeat);form.append(repeatLabel);
-  form.append(el('p','使用页面当前经纬度。今天已过检查时间则从下一个工作日开始；无合格候选时保持为空。','profile-note'));
   const submit=el('button','创建午餐计划','primary');submit.type='submit';form.append(submit);
   const refresh=el('button','刷新计划','text-button');refresh.onclick=()=>load();
   dialog.append(header,intro,form,status,refresh,content);document.body.append(dialog);

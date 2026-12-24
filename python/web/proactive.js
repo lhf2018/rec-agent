@@ -15,22 +15,18 @@
     $('scene-clock').textContent=clock+' · '+data.meal_label;
     $('scene-weather').textContent=weather.available?weather.label+' '+weather.temperature_c+'°C':weather.label;
     $('scene-location-label').textContent=({demo:'上海 · 演示位置',device:'浏览器定位',manual:'自定义位置'})[data.location.source];
-    const hero=el('article',undefined,'scene-hero'+(isNight?' scene-night':''));
-    const heroCopy=el('div',undefined,'scene-hero-copy'),tag=el('span',isNight?'NIGHT · 夜间陪伴':data.meal_label+' · 此刻为你','hero-overline');
-    heroCopy.append(tag,el('h3',data.title),el('p',data.state==='ready'?data.message:data.message,'hero-description'));
-    const symbol=el('div',undefined,'scene-orbit');symbol.setAttribute('aria-hidden','true');symbol.append(el('span',isNight?'☾':(weather.available&&weather.precipitation_mm>0?'☂':'✳'),'scene-symbol'),el('i','','orbit-dot'),el('i','','orbit-small'));
-    hero.append(heroCopy,symbol);root.append(hero);
     const contexts=el('div',undefined,'context-grid');
     const zone='UTC'+(data.utc_offset_minutes>=0?'+':'−')+String(Math.floor(Math.abs(data.utc_offset_minutes)/60)).padStart(2,'0')+':'+String(Math.abs(data.utc_offset_minutes)%60).padStart(2,'0');
     contexts.append(contextTile('◷','时间',clock+' · '+data.meal_label,zone),contextTile('⌖','位置',data.location.source==='demo'?'上海 · 演示':data.location.source==='device'?'浏览器定位':'自定义位置','附近 '+(data.location.radius_m/1000)+' km'),
-      contextTile(weather.available?'◌':'—','天气',weather.available?weather.temperature_c+'°C · '+weather.label:weather.label,weather.available?(weather.source==='Open-Meteo'?'Open-Meteo · '+weather.observed_at.slice(11,16)+' UTC':'验收模拟数据'):'不使用天气推断'),
-      contextTile('♡','偏好',data.preferences.length?data.preferences.join(' / '):'暂无明确口味',data.constraints.budget_max!=null?'预算 ≤ ¥'+data.constraints.budget_max:'有忌口优先遵守'));
+      contextTile(weather.available?'◌':'—','天气',weather.available?weather.temperature_c+'°C · '+weather.label:weather.label,weather.available?(weather.source==='Open-Meteo'?'Open-Meteo · '+weather.observed_at.slice(11,16)+' UTC':'验收模拟数据'):''),
+      contextTile('♡','偏好',data.preferences.length?data.preferences.join(' / '):'暂无明确口味',data.constraints.budget_max!=null?'预算 ≤ ¥'+data.constraints.budget_max:''));
     root.append(contexts);
     if(weather.available){const attribution=el('p',undefined,'weather-attribution');if(weather.source==='Open-Meteo'){const a=el('a','Open-Meteo');a.href='https://open-meteo.com/';a.target='_blank';a.rel='noopener noreferrer';attribution.append('天气模型数据 · ',a,weather.cached?' · 缓存':'');}else{attribution.textContent='天气为隔离验收模拟数据';}root.append(attribution);}
-    const heading=el('div',undefined,'picks-heading');heading.append(el('h3',data.cards.length?'为你挑选':'推荐状态'),el('span',data.cards.length?(data.reused?'沿用本时段推荐':'场景匹配 · '+data.cards.length+' 个选择'):'遵守你的推荐设置'));root.append(heading);
+    if(data.cards.length){const heading=el('div',undefined,'picks-heading');heading.append(el('h3','为你挑选'),el('span',data.cards.length+' 家 · 样例商家'));root.append(heading);}
     if(!data.cards.length){
       const empty=el('div',undefined,'proactive-empty');empty.dataset.reason=data.reason_code;
-      empty.append(el('span',data.state==='loading'?'◷':'☾','empty-symbol'),el('h4',data.state==='loading'?'正在准备推荐':data.reason_code==='dnd_window'||data.reason_code==='personal_quiet_hours'?'安静，也是一种懂你':'此刻先不打扰'),el('p',data.message),button('我有想法，去聊聊 ↗',focusChat, 'quiet-chat-link'));root.append(empty);
+      const labels={dnd_window:'免打扰时段',personal_quiet_hours:'免打扰时段',personal_timing_paused:'主动推荐已暂停',not_authorized:'个性化推荐未开启',outside_personal_window:'未到推荐时段',personal_frequency_cap:'已达推荐次数上限',freq_cap:'已达推荐次数上限',personal_cooldown:'稍后再推荐',cooldown:'稍后再推荐',no_candidates:'附近暂无合适的餐厅'};
+      empty.append(el('span',data.state==='loading'?'◷':'☾','empty-symbol'),el('h4',data.state==='loading'?'加载中…':labels[data.reason_code]||'暂无新推荐'),button('去聊聊 ↗',focusChat, 'quiet-chat-link'));root.append(empty);
     }else{
       const list=el('div',undefined,'proactive-cards');
       data.cards.forEach((merchant,index)=>{
@@ -47,7 +43,6 @@
         const observer=new IntersectionObserver(entries=>{if(!entries.some(entry=>entry.isIntersecting)||user!==owner())return;observer.disconnect();fetch('/v1/recommendations/'+data.recommendation.task_id+'/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:user,tenant_id:'t_demo',merchant_id:merchant.merchant_id,event_type:'impression',idempotency_key:'visible:'+data.recommendation.task_id+':'+merchant.merchant_id})}).catch(()=>{});});observer.observe(card);observers.push(observer);
       });root.append(list);
     }
-    const status=el('div',undefined,'recommendation-status');status.append(el('span','','live-dot'),el('span',data.state==='ready'?'已结合当前位置、时段和有效偏好':'场景已更新 · 暂无新推荐'),el('time',clock));root.append(status);
   }
   async function refresh(){
     const user=owner();if(!user)return;const ticket=++generation;controller?.abort();controller=new AbortController();$('refresh-proactive').disabled=true;

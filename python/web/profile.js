@@ -7,7 +7,7 @@
   const dialog=el('dialog');dialog.id='profile-center';
   const header=el('div',undefined,'profile-header'),close=el('button','关闭');close.onclick=()=>dialog.close();header.append(el('h2','口味、记录与学习设置'),close);
   const nav=el('nav',undefined,'profile-nav'),content=el('div'),status=el('p','','profile-note');status.setAttribute('role','status');
-  dialog.append(header,el('p','查看记住的口味、核对历史记录，或调整学习开关。','profile-intro'),nav,status,content);document.body.append(dialog);
+  dialog.append(header,nav,status,content);document.body.append(dialog);
   dialog.addEventListener('close',()=>document.dispatchEvent(new CustomEvent('preferences-updated')));
   const open=el('button','口味与记录','profile-open');open.id='open-profile';document.querySelector('.header-actions').append(open);
   let current='preferences',generation=0;
@@ -17,14 +17,12 @@
   async function request(url,body,method='POST') {const r=await fetch(url,body===undefined?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:'操作未完成，请检查输入');return data;}
   function button(text,fn){const b=el('button',text);b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};return b;}
   const tabs={preferences:'口味与忌口',history:'选择与消费记录',privacy:'学习设置'};
-  const descriptions={preferences:'这里是推荐会参考的口味和忌口。明确告诉我的与根据行为推测的会分别标明，你可以查看依据或纠正。',history:'查看推荐浏览、选择、收藏和确认消费的记录；记录有误可以撤销。',privacy:'决定是否从新行为学习、是否使用已有偏好推荐，也可以清除学到的偏好或行为记录。'};
   for(const [key,title] of Object.entries(tabs)){const b=button(title,()=>load(key));b.dataset.tab=key;nav.append(b);}
   open.onclick=()=>{dialog.showModal();load(current);};
   document.getElementById('user').addEventListener('change',()=>{generation++;dialog.close();});
   async function load(tab=current){
     current=tab;const ticket=++generation,user=owner();status.textContent='正在读取…';content.replaceChildren();nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
     try{const data=await request(base(user)+'/profile'+query);if(ticket!==generation||user!==owner())return;status.textContent='';
-      content.append(el('p',descriptions[tab],'profile-description'));
       if(tab==='preferences'){
         const summary=el('article',undefined,'profile-card profile-summary');summary.append(el('h3','目前记住的口味'),el('p',data.summary));content.append(summary);
         preferences(data,user);

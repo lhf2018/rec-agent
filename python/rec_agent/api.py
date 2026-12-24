@@ -53,11 +53,6 @@ def index():
     return {"message": "rec-agent API. See /docs"}
 
 
-@app.get('/legacy')
-def legacy():
-    return FileResponse(WEB_DIR / 'index.html')
-
-
 @app.get('/v1/client-config')
 def client_config():
     return {'mode': 'mock' if service.settings.use_mock_llm else 'live',

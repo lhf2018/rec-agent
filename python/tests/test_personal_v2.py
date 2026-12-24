@@ -141,7 +141,9 @@ def test_api_history_timing_and_ownership(svc, monkeypatch):
     client = TestClient(api.app)
     say(svc, '今天清淡')
     assert client.get('/').status_code == 200
-    assert client.get('/legacy').status_code == 200
+    assert client.get('/legacy').status_code == 404
+    assert client.get('/static/index.html').status_code == 404
+    assert 'href="/legacy"' not in client.get('/').text
     assert client.get('/static/personal.js').status_code == 200
     sessions = client.get(f'/v1/users/{UID}/sessions').json()['sessions']
     assert sessions[0]['session_id'] == 'v2'

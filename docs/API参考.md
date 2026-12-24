@@ -48,7 +48,6 @@ days 为 1–30，budget_max 为有限正数且不超过 10000，local_time 必�
 | 方法 | 路径 | 成功响应 | 主要用途 |
 | --- | --- | --- | --- |
 | GET | `/` | HTML | 当前会话与记忆页面 |
-| GET | `/legacy` | HTML | 原推荐实验台 |
 | GET | `/health` | JSON | 服务存活 |
 | GET | `/v1/client-config` | JSON | 演示用户和实际模型模式 |
 | POST | `/v1/recommendation-tasks` | RecommendationResult | 场景任务幂等创建 |

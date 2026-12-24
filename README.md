@@ -48,7 +48,6 @@ python3 -m venv .venv
 | `/docs` | 交互式 API 文档 |
 | `/openapi.json` | OpenAPI schema |
 | `/health` | 服务存活检查，不验证模型供应商连接 |
-| `/legacy` | 原推荐实验台 |
 
 ### 第一次体验
 

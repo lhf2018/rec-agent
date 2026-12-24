@@ -38,7 +38,6 @@ python3 -m venv .venv
 | URL | 用途 |
 | --- | --- |
 | `/` | 会话、推荐、记忆和时机管理页面 |
-| `/legacy` | 原主动推荐实验台 |
 | `/docs` / `/openapi.json` | OpenAPI UI / schema |
 | `/health` | 进程存活，不检查真实供应商 Key |
 
@@ -160,7 +159,7 @@ node --check web/personal.js
 ```text
 rec_agent/       HTTP、会话、推荐、原话解析、记忆、配置与持久层
   runtime/       两类模型循环、工具、状态机、Guard、Trace 与预算
-web/             personal 页面、SSE 解码器与 legacy 实验台
+web/             主动推荐与对话页面、SSE 解码器
 fixtures/        商家、商品与演示用户种子
 tests/          自动化用例与 Node 流解码检查
 eval/           四臂、多轮、质量与协议冒烟
